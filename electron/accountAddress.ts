@@ -51,6 +51,29 @@ export const normalizeCanonicalAccountIdLiteral = (
   return AccountAddress.parseEncoded(literal, prefix).address.toI105(prefix);
 };
 
+/**
+ * Require `accountId` to be the single-signatory account of `publicKeyHex`:
+ * a vault entry stored under an account must hold that account's own key.
+ */
+export const requireAccountIdBoundToPublicKey = (input: {
+  accountId: string;
+  publicKeyHex: string;
+  networkPrefix: number;
+  signingAlgorithm: string;
+}): void => {
+  if (
+    deriveAccountAddressView({
+      publicKeyHex: input.publicKeyHex,
+      networkPrefix: input.networkPrefix,
+      signingAlgorithm: input.signingAlgorithm,
+    }).accountId !== input.accountId
+  ) {
+    throw new Error(
+      "accountId does not match the supplied signing key and algorithm.",
+    );
+  }
+};
+
 export const parseAccountAddressLiteral = (
   value: string,
   label: string,

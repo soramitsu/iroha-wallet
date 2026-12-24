@@ -8,11 +8,15 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveCurrentIrohaSdkRoot } from "../iroha-sdk-current.mjs";
 import { configureCurrentWalletNative } from "../current-wallet-native.mjs";
+import { closeElectronApp } from "./close-electron-app.mjs";
 import {
   isolatedElectronEnv,
   TAIRA_CHAIN_ID,
 } from "./current-read-api-fixture.mjs";
-import { createKaigiToriiFixture } from "./kaigi-torii-fixture.mjs";
+import {
+  CREATE_REJECTION,
+  createKaigiToriiFixture,
+} from "./kaigi-torii-fixture.mjs";
 
 if (["DEBUG", "DEBUG_FILE", "PWDEBUG"].some((name) => process.env[name])) {
   throw new Error(
@@ -183,6 +187,20 @@ const launch = async (name) => {
   await page.getByRole("heading", { name: "Meet with anyone" }).waitFor();
   return { app, page };
 };
+/** Provision one more disposable account in an app's own vault. */
+const addVaultAccount = async (page) => {
+  const identity = await page.evaluate(
+    (recoveryPhrase) =>
+      window.iroha.storeAccountFromRecoveryPhrase({
+        recoveryPhrase,
+        signingAlgorithm: "ed25519",
+        networkPrefix: 369,
+      }),
+    sdk.generateRecoveryPhrase().phrase,
+  );
+  fixture.addParticipant(identity, { ownsCallDomain: false });
+  return identity;
+};
 const waitOffer = async (page) => {
   await page.locator(".kaigi-invite-link").waitFor();
   return page.locator(".kaigi-invite-link").inputValue();
@@ -309,10 +327,19 @@ try {
   const guest = await launch("Guest");
   await grantMedia(host.app, true);
   await grantMedia(guest.app, false);
+  const newMeeting = host.page.getByRole("button", {
+    name: "New meeting",
+    exact: true,
+  });
+  stage = "rejected meeting creation";
+  fixture.rejectNextCreate();
+  await newMeeting.click();
+  await host.page.getByText(CREATE_REJECTION).first().waitFor();
+  assert.equal(await host.page.locator(".kaigi-invite-link").count(), 0);
+  assert.equal(fixture.callId(), undefined);
+  check("A create the ledger rejected showed its reason and no meeting link");
   stage = "host meeting creation";
-  await host.page
-    .getByRole("button", { name: "New meeting", exact: true })
-    .click();
+  await newMeeting.click();
   await fixture.waitForCreateQueued(120000);
   assert.equal(await host.page.locator(".kaigi-invite-link").count(), 0);
   fixture.finalizeCreate();
@@ -343,6 +370,45 @@ try {
   assert.ok(fixture.result().verifiedPolls > fixture.result().unavailablePolls);
   check(
     "Host saw the failed signed poll and its warning cleared after a successful retry",
+  );
+  stage = "unusable participant answers";
+  // Another allowed participant commits an answer that opens but that WebRTC
+  // refuses (it has no media sections), then one the host cannot open.
+  const stranger = await addVaultAccount(guest.page);
+  await guest.page.evaluate(
+    ({ participantAccountId, callId, inviteSecretBase64Url }) => {
+      const session = JSON.parse(localStorage.getItem("iroha-demo:session:v1"));
+      const { toriiUrl, chainId, networkId, networkPrefix } =
+        session.connection;
+      return window.iroha.joinKaigiMeeting({
+        toriiUrl,
+        chainId,
+        networkId,
+        networkPrefix,
+        participantAccountId,
+        callId,
+        inviteSecretBase64Url,
+        participantId: "stranger",
+        participantName: "Stranger",
+        answerDescription: {
+          type: "answer",
+          sdp: "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n",
+        },
+      });
+    },
+    {
+      participantAccountId: stranger.accountId,
+      callId: fixture.callId(),
+      inviteSecretBase64Url: secret,
+    },
+  );
+  fixture.addUndecryptableSignal();
+  await fixture.waitForSignalReads(3, 60000);
+  assert.equal(await warning.count(), 0);
+  assert.equal(await host.page.locator(".kaigi-stage.has-remote").count(), 0);
+  assert.equal(await waitOffer(host.page), invite);
+  check(
+    "Host kept polling past an answer WebRTC refused and one it could not open",
   );
   stage = "invite and media denial";
   // Exercise the installed main-process deep-link handler without launching an
@@ -381,7 +447,7 @@ try {
     has: guest.page.getByText("Transaction details", { exact: true }),
   });
   await receipt.locator("summary").click();
-  await receipt.getByText(/Meeting join finalized in block 43:/).waitFor();
+  await receipt.getByText(/Meeting join finalized in block 45:/).waitFor();
   await settings.click();
   await host.page
     .locator(".kaigi-stage.has-remote")
@@ -434,19 +500,30 @@ try {
     /charged on-chain \(amount unavailable\)/,
   );
   const result = fixture.result();
-  assert.deepEqual(result.writes, ["CreateKaigi", "JoinKaigi", "EndKaigi"]);
+  assert.deepEqual(result.writes, [
+    "CreateKaigi",
+    "CreateKaigi",
+    "JoinKaigi",
+    "JoinKaigi",
+    "EndKaigi",
+  ]);
   assert.ok(result.ended && result.verifiedPolls > 0 && !result.failure);
-  assert.equal(result.quoteCount, 3);
+  assert.equal(result.quoteCount, result.writes.length);
+  const [rejectedCreate, ...applied] = result.submits;
   assert.ok(
-    result.statusChecks.length === 3 &&
-      result.statusChecks.every((checks) => checks >= 3),
+    rejectedCreate.rejected &&
+      rejectedCreate.statusChecks >= 2 &&
+      rejectedCreate.transactionReads >= 1,
+    "the rejected create requires its state-resolved status and its reason",
+  );
+  assert.ok(
+    applied.every((submit) => !submit.rejected && submit.statusChecks >= 3),
     "each submit requires Queued followed by two state-resolved Applied observations",
   );
   assert.ok(
-    result.transactionReads.length === 3 &&
-      result.transactionReads.every((reads) => reads >= 1) &&
-      result.blockReads.length === 3 &&
-      result.blockReads.every((reads) => reads >= 2),
+    applied.every(
+      (submit) => submit.transactionReads >= 1 && submit.blockReads >= 2,
+    ),
     "each submit requires an authenticated transaction read and stable block evidence",
   );
   check(
@@ -565,17 +642,7 @@ try {
   );
   process.exitCode = 1;
 } finally {
-  await Promise.all(
-    instances.map(async (app) => {
-      const child = app.process();
-      const timer = setTimeout(() => child.kill("SIGKILL"), 7500);
-      try {
-        await app.close();
-      } finally {
-        clearTimeout(timer);
-      }
-    }),
-  );
+  await Promise.all(instances.map(closeElectronApp));
   await fixture.close();
   await Promise.all(
     profiles.map((path) => rm(path, { recursive: true, force: true })),

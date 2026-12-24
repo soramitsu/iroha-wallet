@@ -1894,6 +1894,108 @@ describe("KaigiView", () => {
     );
   });
 
+  it("skips an answer WebRTC rejects and applies the next one on the page", async () => {
+    const realSetRemote = FakePeerConnection.prototype.setRemoteDescription;
+    vi.spyOn(
+      FakePeerConnection.prototype,
+      "setRemoteDescription",
+    ).mockImplementation(async function (
+      this: FakePeerConnection,
+      description,
+    ) {
+      if (description.sdp === "rejected-answer-sdp") {
+        throw new Error("Failed to parse SessionDescription.");
+      }
+      return realSetRemote.call(this, description);
+    });
+    pollKaigiMeetingSignalsMock.mockImplementation(
+      async (input: { callId: string }) => ({
+        items: [
+          {
+            entrypointHash: "0xanswer-rejected",
+            callId: input.callId,
+            participantId: "mallory",
+            participantName: "Mallory",
+            createdAtMs: 1_700_000_005_000,
+            answerDescription: { type: "answer", sdp: "rejected-answer-sdp" },
+          },
+          {
+            entrypointHash: "0xanswer-good",
+            callId: input.callId,
+            participantId: "bob",
+            participantName: "Bob",
+            createdAtMs: 1_700_000_010_000,
+            answerDescription: { type: "answer", sdp: "remote-answer-sdp" },
+          },
+        ],
+      }),
+    );
+    const wrapper = mountView();
+
+    await startMeeting(wrapper);
+
+    expect(FakePeerConnection.instances[0]?.remoteDescription).toEqual({
+      type: "answer",
+      sdp: "remote-answer-sdp",
+    });
+    expect(wrapper.get(".kaigi-remote-label").text()).toBe("Bob");
+    expect(wrapper.text()).not.toContain("Mallory");
+  });
+
+  it("starts a fresh signal snapshot after the last page or a failed poll", async () => {
+    vi.useFakeTimers();
+    let signalPollCount = 0;
+    pollKaigiMeetingSignalsMock.mockImplementation(
+      async (input: { callId: string }) => {
+        signalPollCount += 1;
+        if (signalPollCount === 1) {
+          return { items: [], nextCursor: "signal-cursor-1" };
+        }
+        if (signalPollCount === 2) {
+          // Last page of the first snapshot: no further cursor.
+          return { items: [] };
+        }
+        if (signalPollCount === 3) {
+          throw new Error("cursor expired");
+        }
+        return {
+          items: [
+            {
+              entrypointHash: "0xanswer-late",
+              callId: input.callId,
+              participantId: "bob",
+              participantName: "Bob",
+              createdAtMs: 1_700_000_030_000,
+              answerDescription: { type: "answer", sdp: "late-answer-sdp" },
+            },
+          ],
+          nextCursor: "signal-cursor-2",
+        };
+      },
+    );
+    const wrapper = mountView();
+
+    await startMeeting(wrapper);
+    for (let tick = 0; tick < 3; tick += 1) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      await flushPromises();
+    }
+
+    const cursors = pollKaigiMeetingSignalsMock.mock.calls.map(
+      ([input]) => (input as { cursor?: string }).cursor,
+    );
+    expect(cursors).toEqual([
+      undefined,
+      "signal-cursor-1",
+      undefined,
+      undefined,
+    ]);
+    expect(FakePeerConnection.instances[0]?.remoteDescription).toEqual({
+      type: "answer",
+      sdp: "late-answer-sdp",
+    });
+  });
+
   it("polls periodically while the host context is active and stops after a wallet context change", async () => {
     vi.useFakeTimers();
     const wrapper = mountView();

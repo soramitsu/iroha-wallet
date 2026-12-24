@@ -124,9 +124,13 @@ independently verified `E2E_NETWORK_ID`; a mismatch fails the check.
 After `npm run build`, run `npm run e2e:wallet:local -- written --public-preset`
 to check the public TAIRA preset in Create Wallet before using the local
 onboarding fixture. `npm run e2e:wallet:local -- encrypted` exercises encrypted
-backup and restart. `npm run e2e:kaigi:local` opens two disposable Electron
-wallets with synthetic media and a loopback Torii fixture. Each smoke check
-uses its own temporary profile and test vault key.
+backup and restart. Both also pair an in-memory IrohaConnect dApp, the linked
+SDK's own app session, which verifies the pairing, transaction and raw
+signatures made by the main-process vault. `npm run e2e:kaigi:local` opens two
+disposable Electron wallets with synthetic media and a loopback Torii fixture.
+It includes a create the ledger rejects, and answers the host cannot use before
+the real guest joins. Each smoke check uses its own temporary profile and test
+vault key.
 
 For public Kaigi create/join/end testing, use a dedicated funded Taira
 test account. The normal UI uses the canonical

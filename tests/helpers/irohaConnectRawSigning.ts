@@ -47,7 +47,9 @@ export const walletRawSigningDependencies = (input: {
       accountPrivateKey: input.accountPrivateKey,
       signingAlgorithm: "ed25519",
     }),
-  signRaw: async (context: IrohaConnectWalletContext, request) => {
+  signRaw: async (context: IrohaConnectWalletContext, request, guard) => {
+    // As the production signer does, immediately before the key use.
+    guard.assertCurrent();
     const signature = signConnectRawRequestV1({
       accountPrivateKey: input.accountPrivateKey,
       signingAlgorithm: "ed25519",

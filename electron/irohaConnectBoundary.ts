@@ -6,6 +6,8 @@ import {
   buildApprovePreimage,
   bytesToBase64,
   bytesToHex,
+  connectPairingDigestHex,
+  connectRelayAuthHex,
   copyConnectPermissions,
   decodeIrohaConnectFrameBase64,
   decodeConnectCiphertextFrame,
@@ -107,12 +109,19 @@ export type IrohaConnectConfirmation =
   | (IrohaConnectConfirmationContext & {
       kind: "session";
       permissions: ConnectPermissions | null;
+      /** Digest of the exact pairing the controller will sign. */
+      pairingDigestHex: string;
     })
   | (IrohaConnectConfirmationContext & {
       kind: "sign_request_raw";
       domainTag: string;
       byteLength: number;
       payloadPreviewHex: string;
+      /** SHA-256 of the complete raw payload (the preview shows 96 bytes). */
+      payloadSha256Hex: string;
+      /** The registered off-chain key read before the prompt. */
+      signingKeyPublicKeyHex: string;
+      signingKeyGeneration: number;
     })
   | (IrohaConnectConfirmationContext & {
       kind: "sign_request_tx";
@@ -287,6 +296,9 @@ const requireCanonicalConnectPermissions = (
   return permissions;
 };
 
+const isLowerHex32 = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{64}$/u.test(value);
+
 export const isIrohaConnectConfirmation = (
   value: unknown,
 ): value is IrohaConnectConfirmation => {
@@ -311,11 +323,13 @@ export const isIrohaConnectConfirmation = (
       "networkPrefix",
       "networkId",
       "permissions",
+      "pairingDigestHex",
     ]);
     return Boolean(
       record &&
         isCanonicalConfirmationContext(record) &&
-        isCanonicalConnectPermissions(record.permissions),
+        isCanonicalConnectPermissions(record.permissions) &&
+        isLowerHex32(record.pairingDigestHex),
     );
   }
   if (kind === "sign_request_tx") {
@@ -351,17 +365,29 @@ export const isIrohaConnectConfirmation = (
     "domainTag",
     "byteLength",
     "payloadPreviewHex",
+    "payloadSha256Hex",
+    "signingKeyPublicKeyHex",
+    "signingKeyGeneration",
   ]);
   if (!record || !isCanonicalConfirmationContext(record)) return false;
+  // An empty payload is shown as exactly that (0 bytes, no preview): the
+  // off-chain envelope binds its zero length, so the signature covers only
+  // the displayed domain tag for this account, generation and network.
   return (
     isCanonicalConfirmationText(record.domainTag, 256) &&
     Number.isSafeInteger(record.byteLength) &&
-    (record.byteLength as number) >= 1 &&
+    !Object.is(record.byteLength, -0) &&
+    (record.byteLength as number) >= 0 &&
     (record.byteLength as number) <= IROHA_CONNECT_MAX_FRAME_BYTES &&
     typeof record.payloadPreviewHex === "string" &&
-    /^(?:[0-9a-f]{2}){1,96}$/u.test(record.payloadPreviewHex) &&
+    /^(?:[0-9a-f]{2}){0,96}$/u.test(record.payloadPreviewHex) &&
     record.payloadPreviewHex.length ===
-      Math.min(record.byteLength as number, 96) * 2
+      Math.min(record.byteLength as number, 96) * 2 &&
+    isLowerHex32(record.payloadSha256Hex) &&
+    isLowerHex32(record.signingKeyPublicKeyHex) &&
+    Number.isSafeInteger(record.signingKeyGeneration) &&
+    (record.signingKeyGeneration as number) >= 1 &&
+    (record.signingKeyGeneration as number) <= 0xffff_ffff
   );
 };
 
@@ -384,6 +410,20 @@ export type ConnectTransactionReviewResult = {
   review: ConnectTransactionReview;
   payloadHash: Uint8Array;
 };
+
+/**
+ * Carried into every signer: whether the pairing or session a key operation
+ * is for is still current. A signer calls `assertCurrent()` after every
+ * asynchronous step and immediately before the key use, and forwards `signal`
+ * so an operation in flight is cancelled once the session closes, the wallet
+ * context changes or the boundary is reset.
+ */
+export type IrohaConnectSigningGuard = Readonly<{
+  /** The Connect session ID the key use belongs to; main binds approvals to it. */
+  sid: string;
+  signal: AbortSignal;
+  assertCurrent(): void;
+}>;
 
 export type IrohaConnectBoundaryDependencies = {
   assertContext(
@@ -410,12 +450,16 @@ export type IrohaConnectBoundaryDependencies = {
   sign(
     context: IrohaConnectWalletContext,
     message: Uint8Array,
+    guard: IrohaConnectSigningGuard,
   ): Promise<ConnectWalletSignature>;
   /**
    * Lowercase hex of the Ed25519 public key that controls the account and that
    * `sign` signs with. Called only after the session was approved.
    */
-  accountPublicKey(context: IrohaConnectWalletContext): Promise<string>;
+  accountPublicKey(
+    context: IrohaConnectWalletContext,
+    guard: IrohaConnectSigningGuard,
+  ): Promise<string>;
   /**
    * Read the account's registered off-chain signing key from committed state;
    * `null` when the account has none. A public read: the boundary passes only
@@ -428,12 +472,16 @@ export type IrohaConnectBoundaryDependencies = {
    * Lowercase hex of the public half of the wallet's own off-chain signing
    * key for the account. Called only after the session was approved.
    */
-  walletSigningPublicKey(context: IrohaConnectWalletContext): Promise<string>;
+  walletSigningPublicKey(
+    context: IrohaConnectWalletContext,
+    guard: IrohaConnectSigningGuard,
+  ): Promise<string>;
   /**
    * Sign a raw request with the wallet's off-chain signing key over the
    * off-chain envelope of `domainTag` and `bytes` for the registered
    * `signingKey`; called only after approval. Never the transaction key and
-   * never the bare bytes.
+   * never the bare bytes. `bytes` may be empty when the user approved an
+   * explicitly empty payload.
    */
   signRaw(
     context: IrohaConnectWalletContext,
@@ -442,6 +490,7 @@ export type IrohaConnectBoundaryDependencies = {
       bytes: Uint8Array;
       signingKey: RegisteredAccountSigningKey;
     },
+    guard: IrohaConnectSigningGuard,
   ): Promise<ConnectWalletSignature>;
   randomToken?: () => string;
   now?: () => number;
@@ -460,6 +509,8 @@ type PendingSession = {
   walletKey: Uint8Array;
   permissions: ConnectPermissions | null;
   expiresAtMs: number;
+  /** Aborted once the pairing is disposed or its approval has ended. */
+  cancellation: AbortController;
 };
 
 type ActiveSession = {
@@ -469,6 +520,8 @@ type ActiveSession = {
   sid: string;
   appKey: Uint8Array;
   walletKey: Uint8Array;
+  /** Aborted when the session closes or the boundary is reset. */
+  cancellation: AbortController;
   permissions: ConnectPermissions | null;
   /**
    * Public half of the wallet's off-chain signing key, kept for sessions that
@@ -637,6 +690,9 @@ const requireAccountControllerKey = (
   return publicKeyHex;
 };
 
+const sha256Hex = (bytes: Uint8Array) =>
+  createHash("sha256").update(bytes).digest("hex");
+
 const contextKey = (context: IrohaConnectWalletContext) =>
   createHash("sha256")
     .update(
@@ -767,6 +823,7 @@ export class IrohaConnectBoundary {
         walletKey,
         permissions,
         expiresAtMs: this.#dependencies.now() + SESSION_APPROVAL_TTL_MS,
+        cancellation: new AbortController(),
       });
       transferred = true;
       return { approvalToken };
@@ -796,6 +853,7 @@ export class IrohaConnectBoundary {
     }
     this.#pendingSessions.delete(approvalToken);
     this.#authorizingSessions.set(approvalToken, pending);
+    const guard = this.#pairingGuard(pending);
     let approvalPreimage: Uint8Array | null = null;
     let promoted = false;
     try {
@@ -814,22 +872,31 @@ export class IrohaConnectBoundary {
         networkPrefix: pending.context.networkPrefix,
         networkId: pending.context.networkId,
         permissions: copyConnectPermissions(pending.permissions),
+        pairingDigestHex: connectPairingDigestHex({
+          networkId: pending.context.networkId,
+          sid: pending.sid,
+          appPublicKeyHex: pending.appPublicKeyHex,
+          walletCiphertextHex: pending.walletCiphertextHex,
+          accountId: pending.context.accountId,
+          relayAuthHex: connectRelayAuthHex(pending.sid, pending.relayToken),
+        }),
       });
       if (!authorized) {
         throw new Error("IrohaConnect connection approval was rejected.");
       }
-      this.#requireGeneration(pending.generation);
-      this.#requireContextKey(pending.contextKey);
+      guard.assertCurrent();
       const verifiedContext = normalizeContext(
         await this.#dependencies.assertContext(pending.context),
       );
+      // A reset that restored the same context during the inspection leaves
+      // the context key equal but has disposed this pairing: no key is used.
+      guard.assertCurrent();
       this.#requireContextKey(contextKey(verifiedContext));
       const accountPublicKeyHex = requireAccountControllerKey(
         verifiedContext,
-        await this.#dependencies.accountPublicKey(verifiedContext),
+        await this.#dependencies.accountPublicKey(verifiedContext, guard),
       );
-      this.#requireGeneration(pending.generation);
-      this.#requireContextKey(pending.contextKey);
+      guard.assertCurrent();
       approvalPreimage = buildApprovePreimage({
         sid: pending.sid,
         networkId: verifiedContext.networkId,
@@ -845,14 +912,17 @@ export class IrohaConnectBoundary {
         await this.#dependencies.sign(
           verifiedContext,
           Uint8Array.from(approvalPreimage),
+          guard,
         ),
       );
-      this.#requireGeneration(pending.generation);
-      this.#requireContextKey(pending.contextKey);
+      guard.assertCurrent();
       let walletSigningPublicKeyHex: string | null = null;
       if (pending.permissions?.methods.includes("sign_raw")) {
         walletSigningPublicKeyHex =
-          await this.#dependencies.walletSigningPublicKey(verifiedContext);
+          await this.#dependencies.walletSigningPublicKey(
+            verifiedContext,
+            guard,
+          );
         if (
           typeof walletSigningPublicKeyHex !== "string" ||
           !LOWER_HEX_ED25519_PUBLIC_KEY.test(walletSigningPublicKeyHex)
@@ -861,8 +931,7 @@ export class IrohaConnectBoundary {
             "The wallet off-chain signing key must be a 32-byte lowercase-hex Ed25519 public key.",
           );
         }
-        this.#requireGeneration(pending.generation);
-        this.#requireContextKey(pending.contextKey);
+        guard.assertCurrent();
       }
       const frame = encodeApproveConnectFrame(pending.sid, 1, {
         walletCiphertextHex: pending.walletCiphertextHex,
@@ -880,6 +949,7 @@ export class IrohaConnectBoundary {
         sid: pending.sid,
         appKey: pending.appKey,
         walletKey: pending.walletKey,
+        cancellation: new AbortController(),
         permissions: copyConnectPermissions(pending.permissions),
         walletSigningPublicKeyHex,
         nextAppSequence: 2,
@@ -896,6 +966,8 @@ export class IrohaConnectBoundary {
       if (this.#authorizingSessions.get(approvalToken) === pending) {
         this.#authorizingSessions.delete(approvalToken);
       }
+      // The pairing is over either way: cancel anything still running for it.
+      pending.cancellation.abort();
       approvalPreimage?.fill(0);
       if (!promoted) {
         pending.appKey.fill(0);
@@ -1110,8 +1182,11 @@ export class IrohaConnectBoundary {
       envelope.payload.type === "sign_request_raw"
         ? base64ToBytes(envelope.payload.bytesBase64)
         : base64ToBytes(envelope.payload.txBytesBase64);
-    if (message.length === 0) {
-      const reason = "IrohaConnect signing request is empty.";
+    // A raw request may be empty: it is shown as an explicit empty payload,
+    // and the off-chain envelope binds the zero length and the domain tag. An
+    // empty transaction payload decodes to nothing and is never signed.
+    if (message.length === 0 && envelope.payload.type === "sign_request_tx") {
+      const reason = "IrohaConnect transaction request is empty.";
       return {
         kind: "response",
         frameBase64: this.#encryptResult(session, {
@@ -1297,20 +1372,30 @@ export class IrohaConnectBoundary {
         networkPrefix: session.context.networkPrefix,
         networkId: session.context.networkId,
       };
-      const confirmation: IrohaConnectConfirmation =
-        request.requestType === "sign_request_tx" && request.review
-          ? {
-              kind: "sign_request_tx",
-              ...confirmationContext,
-              review: request.review,
-            }
-          : {
-              kind: "sign_request_raw",
-              ...confirmationContext,
-              domainTag: request.domainTag ?? "",
-              byteLength: request.message.length,
-              payloadPreviewHex: bytesToHex(request.message.slice(0, 96)),
-            };
+      let confirmation: IrohaConnectConfirmation;
+      if (request.requestType === "sign_request_tx" && request.review) {
+        confirmation = {
+          kind: "sign_request_tx",
+          ...confirmationContext,
+          review: request.review,
+        };
+      } else {
+        if (!request.signingKey) {
+          throw new Error(
+            "The registered off-chain signing key was not read before the prompt.",
+          );
+        }
+        confirmation = {
+          kind: "sign_request_raw",
+          ...confirmationContext,
+          domainTag: request.domainTag ?? "",
+          byteLength: request.message.length,
+          payloadPreviewHex: bytesToHex(request.message.slice(0, 96)),
+          payloadSha256Hex: sha256Hex(request.message),
+          signingKeyPublicKeyHex: request.signingKey.publicKeyHex,
+          signingKeyGeneration: request.signingKey.generation,
+        };
+      }
       const authorized = await this.#dependencies.authorize(confirmation);
       this.#requireSessionMatches(session);
       if (!authorized) {
@@ -1332,6 +1417,7 @@ export class IrohaConnectBoundary {
           "The active wallet context changed before IrohaConnect signing.",
         );
       }
+      const guard = this.#requestGuard(session, request);
       let signature: ConnectWalletSignature;
       if (request.requestType === "sign_request_tx") {
         // Re-derive the complete review from the exact bytes under the
@@ -1341,13 +1427,7 @@ export class IrohaConnectBoundary {
           verifiedContext,
           Uint8Array.from(request.message),
         );
-        this.#requireSessionMatches(session);
-        if (
-          session.requestSlot?.request !== request ||
-          session.requestSlot.phase !== "executing"
-        ) {
-          throw new Error("IrohaConnect request is no longer pending.");
-        }
+        guard.assertCurrent();
         if (
           !request.review ||
           !request.reviewDigestHex ||
@@ -1372,6 +1452,7 @@ export class IrohaConnectBoundary {
           await this.#dependencies.sign(
             verifiedContext,
             Uint8Array.from(reviewed.payloadHash),
+            guard,
           ),
         );
       } else {
@@ -1395,11 +1476,15 @@ export class IrohaConnectBoundary {
           );
         }
         signature = copySignature(
-          await this.#dependencies.signRaw(verifiedContext, {
-            domainTag: request.domainTag ?? "",
-            bytes: Uint8Array.from(request.message),
-            signingKey,
-          }),
+          await this.#dependencies.signRaw(
+            verifiedContext,
+            {
+              domainTag: request.domainTag ?? "",
+              bytes: Uint8Array.from(request.message),
+              signingKey,
+            },
+            guard,
+          ),
         );
       }
       this.#requireSessionMatches(session);
@@ -1451,12 +1536,7 @@ export class IrohaConnectBoundary {
       return;
     }
     this.#sessions.delete(sessionToken);
-    if (session.requestSlot) {
-      session.requestSlot.request?.message.fill(0);
-      session.requestSlot = null;
-    }
-    session.appKey.fill(0);
-    session.walletKey.fill(0);
+    this.#disposeSession(session);
   }
 
   /**
@@ -1625,6 +1705,48 @@ export class IrohaConnectBoundary {
     }
   }
 
+  /**
+   * The pairing is still the one being authorized: not disposed, same
+   * generation and same wallet context.
+   */
+  #pairingGuard(pending: PendingSession): IrohaConnectSigningGuard {
+    const { signal } = pending.cancellation;
+    return Object.freeze({
+      sid: pending.sid,
+      signal,
+      assertCurrent: () => {
+        if (
+          signal.aborted ||
+          this.#authorizingSessions.get(pending.approvalToken) !== pending
+        ) {
+          throw new Error("IrohaConnect approval is stale.");
+        }
+        this.#requireGeneration(pending.generation);
+        this.#requireContextKey(pending.contextKey);
+      },
+    });
+  }
+
+  /** The session is open and still executing exactly this request. */
+  #requestGuard(
+    session: ActiveSession,
+    request: PendingRequest,
+  ): IrohaConnectSigningGuard {
+    return Object.freeze({
+      sid: session.sid,
+      signal: session.cancellation.signal,
+      assertCurrent: () => {
+        this.#requireSessionMatches(session);
+        if (
+          session.requestSlot?.request !== request ||
+          session.requestSlot.phase !== "executing"
+        ) {
+          throw new Error("IrohaConnect request is no longer pending.");
+        }
+      },
+    });
+  }
+
   #requireSessionSlotAvailable() {
     if (
       this.#pendingSessions.size > 0 ||
@@ -1665,23 +1787,29 @@ export class IrohaConnectBoundary {
     throw new Error("Unable to allocate a unique IrohaConnect token.");
   }
 
+  #disposeSession(session: ActiveSession) {
+    session.cancellation.abort();
+    session.requestSlot?.request?.message.fill(0);
+    session.requestSlot = null;
+    session.appKey.fill(0);
+    session.walletKey.fill(0);
+  }
+
   #disposeAll() {
-    this.#pendingSessions.forEach((pending) => {
-      pending.appKey.fill(0);
-      pending.walletKey.fill(0);
-    });
-    this.#authorizingSessions.forEach((pending) => {
-      pending.appKey.fill(0);
-      pending.walletKey.fill(0);
-    });
-    this.#sessions.forEach((session) => {
-      session.requestSlot?.request?.message.fill(0);
-      session.requestSlot = null;
-      session.appKey.fill(0);
-      session.walletKey.fill(0);
-    });
+    const pairings = [
+      ...this.#pendingSessions.values(),
+      ...this.#authorizingSessions.values(),
+    ];
+    const sessions = [...this.#sessions.values()];
     this.#pendingSessions.clear();
     this.#authorizingSessions.clear();
     this.#sessions.clear();
+    // Cleared first, so an abort listener that re-checks sees them gone.
+    pairings.forEach((pending) => {
+      pending.cancellation.abort();
+      pending.appKey.fill(0);
+      pending.walletKey.fill(0);
+    });
+    sessions.forEach((session) => this.#disposeSession(session));
   }
 }

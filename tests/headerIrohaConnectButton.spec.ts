@@ -961,6 +961,34 @@ describe("HeaderIrohaConnectButton", () => {
     });
   });
 
+  it("shows an empty raw payload as exactly zero bytes before signing it", async () => {
+    mountComponent();
+    const { socket, keys } = await approveConnection();
+
+    emitBinaryMessage(
+      socket,
+      encodeSignRequestFrame(keys.appKey, { signingMessageB64: "" }),
+    );
+    await flushPromises();
+    const dialogText = getOpenDialog()?.textContent ?? "";
+    expect(dialogText).toContain(RAW_DOMAIN);
+    expect(dialogText).toContain(`${t("Signing payload bytes")}0`);
+    expect(dialogText).toContain(`${t("Signing payload preview")}${t("None")}`);
+    expect(dialogText).not.toContain(t("Not provided"));
+    expect(signIrohaConnectMessageMock).not.toHaveBeenCalled();
+
+    getDialogButtonByText(t("Approve and sign")).click();
+    await flushPromises();
+
+    expect(signIrohaConnectMessageMock).toHaveBeenCalledTimes(1);
+    expect(signIrohaConnectMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ signingMessageB64: "" }),
+    );
+    expect(
+      decodeLatestWalletEnvelope(socket, keys.walletKey).payload.type,
+    ).toBe("sign_result_ok");
+  });
+
   it("signs the exact outer SignRequestRaw bytes without reinterpreting nested contract JSON", async () => {
     mountComponent();
     const { socket, keys } = await approveConnection();

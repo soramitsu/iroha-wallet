@@ -1,6 +1,6 @@
 # AGENT NOTES — iroha-demo-javascript
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Contract policy
 
@@ -44,6 +44,17 @@ active development.
   inventory must not block every write.
 - Electron main independently cross-checks both public sources before pinning the endpoint. The official TAIRA profile follows verified resets. Other identity changes require native Settings approval. Only the exact official TAIRA and Minamoto origin/profile pairs can authorize writes.
 - Connect pairing binds the relay, network, app key and nonce. Use the SDK’s transaction review and sign its payload hash after approval. Raw requests require the registered off-chain signing key.
+- Every Connect key use runs in main (`electron/irohaConnectKeyOperations.ts`),
+  next to the vault; preload receives public keys, signatures and stable
+  refusals, never the account secret. Approve in the native dialog records
+  single-use approvals bound to the session, account and exact content: the
+  pairing digest, the reviewed payload hash, or the raw payload's hash with its
+  domain tag and registered key. Main consumes one approval before it reads the
+  vault. Approvals expire after three minutes and are revoked when the wallet
+  page navigates, crashes or closes.
+- Signers receive a guard for their pairing or request. They check it after
+  every await and before the key use, and a closed session cancels the
+  operation in main.
 - Every `SignRequestTx` review runs the SDK's `reviewTransactionPayload` in a
   main-process worker thread, never on the renderer or preload thread. The
   worker receives a copy of the payload bytes plus the session's account and
@@ -95,6 +106,9 @@ active development.
   bounded signal polling. Rooms use the `public` policy so a guest can sign its
   own join from the invite; `authenticated` rooms need a host invitation naming
   each guest account first. The ledger ends a call 24 hours after creation. No private proof or unauthenticated event fallback.
+  Torii copies signal metadata from any participant's transaction, so an item
+  the host cannot validate, open or apply is skipped and never retried; only a
+  fault in Torii's own fields fails the page (`electron/kaigiSignalCollection.ts`).
 - Subscriptions: current typed plan/list/detail and authenticated mutations.
   Every action draft spends one NFT revision key and runs a one-shot owner guard;
   `electron/subscriptionMutationDraft.ts` checks the complete ordered list.
@@ -121,6 +135,8 @@ active development.
   writes, and finality.
 - `electron/endpointInspector.ts`: endpoint evidence and operation inventory.
 - `electron/preload-utils.ts`: strict current response decoders.
+- `electron/irohaConnectSigners.ts` (preload side) and
+  `electron/irohaConnectKeyOperations.ts` (main): Connect key operations.
 - `electron/connectTransactionReviewClient.ts` (preload side),
   `electron/connectTransactionReviewRunner.ts` (main) and
   `electron/connectTransactionReviewWorker.ts` (worker entry, built to

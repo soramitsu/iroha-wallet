@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:https";
@@ -21,6 +20,8 @@ import {
   isolatedElectronEnv,
   verifyCurrentReadApiBridge,
 } from "./current-read-api-fixture.mjs";
+import { closeElectronApp } from "./close-electron-app.mjs";
+import { verifyConnectKeyCustody } from "./connect-key-custody.mjs";
 // Playwright debug logs can include secret fill arguments before error handling.
 if (["DEBUG", "DEBUG_FILE", "PWDEBUG"].some((key) => process.env[key])) {
   throw new Error(
@@ -69,6 +70,8 @@ const readApiFixture = await createCurrentReadApiFixture({
   networkId,
 });
 const requests = [];
+/** Registered off-chain signing keys, by the public path that serves each. */
+const signingKeys = new Map();
 const server = createServer(fixtureTls.options, (req, res) => {
   const canonicalAuth = [
     "x-iroha-account",
@@ -95,7 +98,15 @@ const server = createServer(fixtureTls.options, (req, res) => {
   const identity = fixtureIdentityResponse(req.url, networkId);
   if (req.method === "GET" && identity) res.end(JSON.stringify(identity));
   else if (req.method === "GET" && req.url === "/openapi.json")
-    res.end(JSON.stringify({ openapi: "3.1.0", paths: {} }));
+    // The one advertised write opens relay sessions, never a ledger mutation.
+    res.end(
+      JSON.stringify({
+        openapi: "3.1.0",
+        paths: { "/v1/connect/session": { post: {} } },
+      }),
+    );
+  else if (req.method === "GET" && signingKeys.has(req.url))
+    res.end(JSON.stringify(signingKeys.get(req.url)));
   else if (readOnlyQuery)
     res.end(JSON.stringify({ items: [], next_cursor: null, total: 0 }));
   else {
@@ -116,50 +127,6 @@ const args = ["-r", join(root, "scripts/e2e/isolated-electron.cjs"), root];
 const appTimeout = 75_000;
 let app;
 let page;
-const closeApp = async (instance) => {
-  const child = instance.process();
-  const exited =
-    child.exitCode !== null || child.signalCode !== null
-      ? Promise.resolve()
-      : new Promise((resolve) => child.once("exit", resolve));
-  let timeout;
-  let forced = false;
-  try {
-    await Promise.race([
-      Promise.all([instance.close().catch(() => undefined), exited]),
-      new Promise((resolve) => {
-        timeout = setTimeout(() => {
-          forced = true;
-          // Playwright owns a detached process group on Unix. Include its
-          // network helpers, which otherwise retain stdio after main exits.
-          try {
-            if (process.platform === "win32") {
-              execFileSync(
-                "taskkill",
-                ["/pid", String(child.pid), "/T", "/F"],
-                { stdio: "ignore" },
-              );
-            } else {
-              process.kill(-child.pid, "SIGKILL");
-            }
-          } catch (error) {
-            if (error.code !== "ESRCH") throw error;
-          }
-          resolve();
-        }, 10000);
-      }),
-    ]);
-    // A kill request is asynchronous. Do not race a new launch against the
-    // prior instance still holding this temporary profile's singleton lock.
-    await exited;
-    if (forced) {
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-    }
-  } finally {
-    clearTimeout(timeout);
-  }
-};
 const report = {
   profileIsolation: "temporary profile and per-run test storage key",
   fixtureEndpoint: endpoint,
@@ -526,8 +493,22 @@ try {
       "opaque import confirms exact public preview and rejects token replay",
     );
   }
+  await verifyConnectKeyCustody({
+    app,
+    page,
+    networkId,
+    registerSigningKey: (accountId, signingKey) =>
+      signingKeys.set(
+        `/v1/accounts/${encodeURIComponent(accountId)}/signing-key`,
+        signingKey,
+      ),
+  });
+  recordCheck(
+    "IrohaConnect pairing, transaction and raw signatures from the main-process vault verify in the SDK",
+    "declined native dialogs and an unregistered raw key produce no signature",
+  );
   phrase = "";
-  await closeApp(app);
+  await closeElectronApp(app);
   recordCheck("test application exits before restart");
   app = null;
   app = await electron.launch({ args, cwd, env, timeout: appTimeout });
@@ -628,7 +609,7 @@ try {
   );
   throw new Error(report.failure);
 } finally {
-  if (app) await closeApp(app);
+  if (app) await closeElectronApp(app);
   server.close();
   await readApiFixture.close();
   rmSync(cwd, { recursive: true, force: true });

@@ -420,6 +420,10 @@ const formatSigningPayloadPreview = (
   payloadPreviewHex: string,
   byteLength: number,
 ) => {
+  // An approved empty raw payload signs only the displayed domain tag.
+  if (byteLength === 0 && payloadPreviewHex === "") {
+    return t("None");
+  }
   if (
     !payloadPreviewHex ||
     payloadPreviewHex.length % 2 !== 0 ||

@@ -81,7 +81,7 @@ describe("ParliamentView", () => {
     setActivePinia(createPinia());
   });
 
-  const mountView = () => {
+  const mountView = (activeAccount: typeof account | null = account) => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const session = useSessionStore();
@@ -93,8 +93,8 @@ describe("ParliamentView", () => {
         assetDefinitionId: "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
         networkPrefix: NETWORK_PREFIX,
       },
-      accounts: [account],
-      activeAccountId: account.accountId,
+      accounts: activeAccount ? [activeAccount] : [],
+      activeAccountId: activeAccount?.accountId ?? null,
     });
     return {
       wrapper: mount(ParliamentView, { global: { plugins: [pinia] } }),
@@ -121,6 +121,24 @@ describe("ParliamentView", () => {
     expect(wrapper.text()).toContain("RUNTIME_UPGRADE");
     expect(wrapper.text()).toContain("/v1/gov/capabilities");
     expect(wrapper.text()).toContain("11 blocks");
+  });
+
+  it("sends no signed governance read without an active wallet", async () => {
+    const { wrapper } = mountView(null);
+    await flushPromises();
+
+    expect(getGovernanceCapabilitiesMock).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Create or restore a wallet first.");
+    expect(wrapper.text()).not.toContain("Contract verified");
+  });
+
+  it("sends no signed governance read for a wallet without a stored secret", async () => {
+    const { wrapper } = mountView({ ...account, hasStoredSecret: false });
+    await flushPromises();
+
+    expect(getGovernanceCapabilitiesMock).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("Create or restore a wallet first.");
+    expect(wrapper.text()).not.toContain("Contract verified");
   });
 
   it("fails closed when Torii reports a different NetworkId", async () => {

@@ -1,11 +1,5 @@
 import { requireClipboardText } from "./clipboard";
 import { fetchRegisteredAccountSigningKey } from "./accountSigningKeyLookup";
-import { requireSameIrohaConnectWalletContext } from "./irohaConnectBoundary";
-import {
-  signConnectRawRequestV1,
-  walletOffchainSigningPublicKeyHexV1,
-  type RegisteredAccountSigningKey,
-} from "./offchainSigningKey";
 import { parseIrohaConnectDeepLink } from "./deepLink";
 import {
   IROHA_CONNECT_TAKE_DEEP_LINK_CHANNEL,
@@ -78,10 +72,7 @@ import {
   sign,
   supportedCryptoAlgorithms,
 } from "@iroha/iroha-js/crypto";
-import {
-  DEFAULT_SIGNING_ALGORITHM,
-  signingAlgorithmLabel,
-} from "../src/utils/signingAlgorithms";
+import { DEFAULT_SIGNING_ALGORITHM } from "../src/utils/signingAlgorithms";
 import {
   mnemonicToPrivateKeyHex,
   normalizeMnemonicPhrase,
@@ -156,6 +147,11 @@ import {
   type IrohaConnectWalletContext,
 } from "./irohaConnectBoundary";
 import {
+  IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL,
+  IROHA_CONNECT_KEY_OPERATION_CHANNEL,
+} from "./irohaConnectKeyOperations";
+import { createIrohaConnectSigners } from "./irohaConnectSigners";
+import {
   SORACLOUD_LEASE_JOIN_CONFIRMATION_CHANNEL,
   requireExactSoraCloudJoinInstruction,
 } from "./soraCloudLeaseJoinBoundary";
@@ -181,6 +177,10 @@ import {
   type KaigiX25519KeyPair,
 } from "./kaigiCrypto";
 import {
+  KaigiSignalEndpointFault,
+  collectKaigiAnswerSignals,
+} from "./kaigiSignalCollection";
+import {
   requireKaigiCallId,
   requireKaigiInviteSecretBase64Url,
 } from "../src/utils/kaigiInvite";
@@ -202,10 +202,8 @@ import {
 } from "./accountAssets";
 import { normalizeCanonicalAssetDefinitionId } from "./assetDefinitionId";
 import { parseCanonicalQuantity } from "../src/utils/quantity";
-import {
-  parseGovernanceCapabilitiesV1,
-  type GovernanceCapabilitiesV1,
-} from "./governanceCapabilities";
+import type { GovernanceCapabilitiesV1 } from "./governanceCapabilities";
+import { fetchSignedGovernanceCapabilities } from "./governanceCapabilitiesRead";
 import {
   classifySubscriptionStateConfirmation,
   decodeSubscriptionActionMutationDraft,
@@ -1440,23 +1438,6 @@ window.addEventListener("pagehide", () => {
   backupReviews.cancel();
   void ipcRenderer.invoke("wallet-files:cancel");
 });
-
-const CONNECT_SIGNING_ALGORITHM_CODES = new Map<string, number>([
-  ["ed25519", 0],
-  ["secp256k1", 1],
-  ["ml-dsa", 4],
-]);
-
-const getConnectSigningAlgorithmCode = (algorithm: string): number => {
-  const normalized = normalizeBridgeSigningAlgorithm(algorithm);
-  const code = CONNECT_SIGNING_ALGORITHM_CODES.get(normalized);
-  if (code === undefined) {
-    throw new Error(
-      `IrohaConnect does not support ${signingAlgorithmLabel(normalized)} signatures yet.`,
-    );
-  }
-  return code;
-};
 
 type SigningMaterial = {
   privateKeyHex: string;
@@ -4389,34 +4370,16 @@ const fetchGovernanceCapabilities = async (input: {
     accountId,
     operationLabel: "Governance capabilities",
   });
-  const path = "/v1/gov/capabilities";
-  const privateKey = hexToBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-  );
-  let headers;
-  try {
-    ({ headers } = await buildSignedToriiRequest({
-      accountId,
-      networkId: NetworkId.parse(input.networkId),
-      method: "GET",
-      path,
-      baseUrl: normalizeBaseUrl(input.toriiUrl),
-      privateKey,
-      signingAlgorithm: signingMaterial.signingAlgorithm,
-    }));
-  } finally {
-    privateKey.fill(0);
-  }
-  const response = await nodeFetch(buildNexusEndpoint(input.toriiUrl, path), {
-    method: "GET",
-    headers,
-    redirect: "error",
+  return fetchSignedGovernanceCapabilities({
+    toriiUrl: input.toriiUrl,
+    accountId,
+    networkId: input.networkId,
+    networkPrefix: input.networkPrefix,
+    privateKey: hexToBuffer(signingMaterial.privateKeyHex, "privateKeyHex"),
+    signingAlgorithm: signingMaterial.signingAlgorithm,
+    createRequestError: (response) =>
+      createApiRequestError(response, "Governance capabilities"),
   });
-  if (!response.ok) {
-    throw await createApiRequestError(response, "Governance capabilities");
-  }
-  return parseGovernanceCapabilitiesV1(await response.json());
 };
 
 const fetchAccountAssetsList = async (
@@ -4486,182 +4449,25 @@ const assertIrohaConnectWalletContext = async (
   };
 };
 
-const withPrivateKeyBuffer = <T>(
-  privateKeyHex: string,
-  label: string,
-  operation: (privateKey: Buffer) => T,
-): T => {
-  const privateKey = hexToBuffer(privateKeyHex, label);
-  try {
-    return operation(privateKey);
-  } finally {
-    privateKey.fill(0);
-  }
-};
-
-const assertApprovedIrohaConnectSigningContext = async (
-  approvedContext: IrohaConnectWalletContext,
-): Promise<IrohaConnectWalletContext> =>
-  requireSameIrohaConnectWalletContext(
-    approvedContext,
-    await assertIrohaConnectWalletContext(approvedContext),
-  );
-
-const signExactIrohaConnectMessage = async (
-  context: IrohaConnectWalletContext,
-  message: Uint8Array,
-) => {
-  const approvedContext =
-    await assertApprovedIrohaConnectSigningContext(context);
-  if (message.length === 0) {
-    throw new Error("IrohaConnect signing message is empty.");
-  }
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: approvedContext.accountId,
-    operationLabel: "IrohaConnect signing",
-  });
-  const algorithmCode = getConnectSigningAlgorithmCode(
-    signingMaterial.signingAlgorithm,
-  );
-  if (algorithmCode !== 0) {
-    throw new Error(
-      "IrohaConnect current v1 wallet signatures require Ed25519.",
-    );
-  }
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (privateKey) => {
-      const signature = Buffer.from(
-        sign(Buffer.from(message), privateKey, {
-          algorithm: normalizeBridgeSigningAlgorithm(
-            signingMaterial.signingAlgorithm,
-          ),
-        }),
-      );
-      return {
-        algorithmCode,
-        algorithmLabel: signingAlgorithmLabel(signingMaterial.signingAlgorithm),
-        signatureHex: toHex(signature),
-        signatureBase64: signature.toString("base64"),
-      };
-    },
-  );
-};
-
-// The key that controls the account, for the Approve frame. Derived from the
-// vault secret after approval; only the public half leaves this boundary.
-const resolveIrohaConnectAccountPublicKey = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const { signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  if (signingMaterial.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-    throw new Error(
-      "IrohaConnect current v1 wallet signatures require Ed25519.",
-    );
-  }
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (privateKey) =>
-      toHex(
-        Buffer.from(
-          publicKeyFromPrivate(privateKey, {
-            algorithm: DEFAULT_SIGNING_ALGORITHM,
-          }),
-        ),
-      ),
-  );
-};
-
-// Public, unsigned committed-state read. The boundary calls this only with a
-// context `assertIrohaConnectWalletContext` has just verified, so the endpoint
-// is not inspected a second time here. The lookup bounds every attempt at the
-// transport and returns `null` for the endpoint's 404: the account has no
-// registered off-chain signing key.
-const fetchIrohaConnectAccountSigningKey = (
-  verifiedContext: IrohaConnectWalletContext,
-): Promise<RegisteredAccountSigningKey | null> =>
-  fetchRegisteredAccountSigningKey({
-    toriiUrl: normalizeBaseUrl(verifiedContext.toriiUrl),
-    accountId: normalizeCanonicalAccountIdLiteral(
-      verifiedContext.accountId,
-      "accountId",
-      verifiedContext.networkPrefix,
-    ),
-  });
-
-const resolveIrohaConnectOffchainSigningMaterial = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const approvedContext =
-    await assertApprovedIrohaConnectSigningContext(context);
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: approvedContext.accountId,
-    operationLabel: "IrohaConnect signing",
-  });
-  return { approvedContext, signingMaterial };
-};
-
-// The off-chain signing key is derived from the vault-held account secret
-// inside this boundary; only its public half and signatures ever leave it.
-const resolveIrohaConnectWalletSigningPublicKey = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const { signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (accountPrivateKey) =>
-      walletOffchainSigningPublicKeyHexV1({
-        accountPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      }),
-  );
-};
-
-const signIrohaConnectRawRequest = async (
-  context: IrohaConnectWalletContext,
-  request: {
-    domainTag: string;
-    bytes: Uint8Array;
-    signingKey: RegisteredAccountSigningKey;
+// Every IrohaConnect key use runs in the main process, next to the vault: this
+// process sends the operation and receives a public key, a signature or a
+// stable refusal, never the account secret.
+const irohaConnectSigners = createIrohaConnectSigners({
+  assertContext: assertIrohaConnectWalletContext,
+  invokeKeyOperation: (request) =>
+    ipcRenderer.invoke(IROHA_CONNECT_KEY_OPERATION_CHANNEL, request),
+  cancelKeyOperation: (operationId) => {
+    void ipcRenderer
+      .invoke(IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL, { operationId })
+      .catch(() => undefined);
   },
-) => {
-  const { approvedContext, signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (accountPrivateKey) => {
-      // The envelope binds the approved session's NetworkId and account,
-      // never values observed after approval.
-      const signature = signConnectRawRequestV1({
-        accountPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-        networkId: approvedContext.networkId,
-        networkPrefix: approvedContext.networkPrefix,
-        accountId: approvedContext.accountId,
-        signingKey: request.signingKey,
-        domainTag: request.domainTag,
-        bytes: request.bytes,
-      });
-      return {
-        algorithmCode: getConnectSigningAlgorithmCode(
-          DEFAULT_SIGNING_ALGORITHM,
-        ),
-        algorithmLabel: signingAlgorithmLabel(DEFAULT_SIGNING_ALGORITHM),
-        signatureHex: toHex(signature),
-        signatureBase64: signature.toString("base64"),
-      };
-    },
-  );
-};
+  // Public, unsigned committed-state read, bounded at the transport; `null`
+  // when the account has no registered off-chain signing key.
+  fetchAccountSigningKey: fetchRegisteredAccountSigningKey,
+});
 
 const irohaConnectBoundary = new IrohaConnectBoundary({
-  assertContext: assertIrohaConnectWalletContext,
+  ...irohaConnectSigners,
   authorize: async (confirmation) =>
     (await ipcRenderer.invoke(
       IROHA_CONNECT_CONFIRMATION_CHANNEL,
@@ -4674,13 +4480,6 @@ const irohaConnectBoundary = new IrohaConnectBoundary({
   reviewTransaction: createOffThreadConnectTransactionReviewer(
     (channel, input) => ipcRenderer.invoke(channel, input),
   ),
-  sign: signExactIrohaConnectMessage,
-  accountPublicKey: resolveIrohaConnectAccountPublicKey,
-  // Raw requests are signed by the registered off-chain signing key over the
-  // off-chain envelope, never by the controller key over the bare bytes.
-  resolveAccountSigningKey: fetchIrohaConnectAccountSigningKey,
-  walletSigningPublicKey: resolveIrohaConnectWalletSigningPublicKey,
-  signRaw: signIrohaConnectRawRequest,
 });
 
 const api: IrohaBridge = {
@@ -5529,110 +5328,132 @@ const api: IrohaBridge = {
         "The current Kaigi signal-read API requires an Ed25519 wallet identity.",
       );
     }
-    const response = await getClient(toriiUrl, undefined, {
-      networkId,
-      networkPrefix,
-    }).listKaigiCallSignals(normalizedCallId, {
-      ...(afterTimestampMs === undefined
-        ? {}
-        : {
-            afterTimestampMs: normalizeTimestampMs(
-              afterTimestampMs,
-              "afterTimestampMs",
-            ),
-          }),
-      limit,
-      ...(cursor ? { cursor } : {}),
-      canonicalAuth: {
-        accountId: authority,
-        privateKey: hexToBuffer(signingMaterial.privateKeyHex, "privateKeyHex"),
-      },
-    });
-    const items = response.items
-      .map((item) => {
-        const chainSignal = parseKaigiChainSignalMetadata(item.metadata);
-        if (
-          item.call_id !== normalizedCallId ||
-          item.signal_kind !== "answer" ||
-          chainSignal.callId !== item.call_id ||
-          chainSignal.signalKind !== item.signal_kind
-        ) {
-          throw new Error(
-            "Kaigi signal wire fields must match the exact answer metadata.",
-          );
-        }
-        const wireHostAccountId = requireExactCanonicalKaigiAccountId(
-          item.host_account_id,
-          "kaigi signal.host_account_id",
+    const signalReadKey = hexToBuffer(
+      signingMaterial.privateKeyHex,
+      "privateKeyHex",
+    );
+    let response: Awaited<ReturnType<ToriiClient["listKaigiCallSignals"]>>;
+    try {
+      response = await getClient(toriiUrl, undefined, {
+        networkId,
+        networkPrefix,
+      }).listKaigiCallSignals(normalizedCallId, {
+        ...(afterTimestampMs === undefined
+          ? {}
+          : {
+              afterTimestampMs: normalizeTimestampMs(
+                afterTimestampMs,
+                "afterTimestampMs",
+              ),
+            }),
+        limit,
+        ...(cursor ? { cursor } : {}),
+        canonicalAuth: { accountId: authority, privateKey: signalReadKey },
+      });
+    } finally {
+      signalReadKey.fill(0);
+    }
+    // Torii filters by call and renders the transaction authority, ledger
+    // timestamp and entrypoint hash itself; everything else in an item comes
+    // from metadata an allowed participant chose. A bad participant signal is
+    // skipped, not allowed to hide later answers.
+    const items = collectKaigiAnswerSignals(response.items, (item) => {
+      if (item.call_id !== normalizedCallId) {
+        throw new KaigiSignalEndpointFault(
+          "Torii returned a Kaigi signal for another call.",
         );
-        const wireParticipantAccountId = requireExactCanonicalKaigiAccountId(
-          item.participant_account_id,
-          "kaigi signal.participant_account_id",
-        );
-        const wireCreatedAtMs = requireExactKaigiTimestampMs(
-          item.created_at_ms,
-          "kaigi signal.created_at_ms",
-        );
-        if (
-          wireHostAccountId !== authority ||
-          chainSignal.hostAccountId !== wireHostAccountId ||
-          chainSignal.participantAccountId !== wireParticipantAccountId ||
-          chainSignal.createdAtMs !== wireCreatedAtMs
-        ) {
-          throw new Error(
-            "Kaigi signal identity and timestamp fields must match its metadata.",
-          );
-        }
-        const decrypted = parseKaigiChainAnswerPayload(
-          decryptKaigiPayload(chainSignal.encryptedSignal, hostKaigiKeys),
-        );
-        if (
-          decrypted.callId !== chainSignal.callId ||
-          decrypted.roomId !== chainSignal.callId ||
-          decrypted.participantAccountId !== wireParticipantAccountId ||
-          decrypted.walletIdentity !== wireParticipantAccountId ||
-          decrypted.createdAtMs !== wireCreatedAtMs
-        ) {
-          throw new Error(
-            "Kaigi answer payload must match its authenticated signal metadata.",
-          );
-        }
-        const transactionAuthority = requireExactCanonicalKaigiAccountId(
+      }
+      let transactionAuthority: string;
+      let timestampMs: number;
+      let entrypointHash: string;
+      try {
+        transactionAuthority = requireExactCanonicalKaigiAccountId(
           item.authority,
           "kaigi signal.authority",
         );
-        if (transactionAuthority !== wireParticipantAccountId) {
-          throw new Error(
-            "Kaigi signal authority must match the participant account.",
-          );
-        }
-        const timestampMs = requireExactKaigiTimestampMs(
+        timestampMs = requireExactKaigiTimestampMs(
           item.timestamp_ms,
           "kaigi signal.timestamp_ms",
         );
-        if (wireCreatedAtMs > timestampMs) {
-          throw new Error(
-            "Kaigi signal creation time must not exceed its ledger timestamp.",
-          );
-        }
-        return {
-          entrypointHash: normalizeKaigiRosterRootHex(
-            item.entrypoint_hash,
-            "kaigi signal.entrypoint_hash",
-          ),
-          authority: transactionAuthority,
-          timestampMs,
-          callId: decrypted.callId,
-          participantAccountId: decrypted.participantAccountId,
-          participantId: decrypted.participantId,
-          participantName: decrypted.participantName,
-          walletIdentity: decrypted.walletIdentity,
-          roomId: decrypted.roomId,
-          createdAtMs: decrypted.createdAtMs,
-          answerDescription: decrypted.description,
-        } satisfies KaigiMeetingSignalRecord;
-      })
-      .sort((left, right) => left.createdAtMs - right.createdAtMs);
+        entrypointHash = normalizeKaigiRosterRootHex(
+          item.entrypoint_hash,
+          "kaigi signal.entrypoint_hash",
+        );
+      } catch (error) {
+        throw new KaigiSignalEndpointFault(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      const chainSignal = parseKaigiChainSignalMetadata(item.metadata);
+      if (
+        item.signal_kind !== "answer" ||
+        chainSignal.callId !== item.call_id ||
+        chainSignal.signalKind !== item.signal_kind
+      ) {
+        throw new Error(
+          "Kaigi signal wire fields must match the exact answer metadata.",
+        );
+      }
+      const wireHostAccountId = requireExactCanonicalKaigiAccountId(
+        item.host_account_id,
+        "kaigi signal.host_account_id",
+      );
+      const wireParticipantAccountId = requireExactCanonicalKaigiAccountId(
+        item.participant_account_id,
+        "kaigi signal.participant_account_id",
+      );
+      const wireCreatedAtMs = requireExactKaigiTimestampMs(
+        item.created_at_ms,
+        "kaigi signal.created_at_ms",
+      );
+      if (
+        wireHostAccountId !== authority ||
+        chainSignal.hostAccountId !== wireHostAccountId ||
+        chainSignal.participantAccountId !== wireParticipantAccountId ||
+        chainSignal.createdAtMs !== wireCreatedAtMs
+      ) {
+        throw new Error(
+          "Kaigi signal identity and timestamp fields must match its metadata.",
+        );
+      }
+      if (transactionAuthority !== wireParticipantAccountId) {
+        throw new Error(
+          "Kaigi signal authority must match the participant account.",
+        );
+      }
+      if (wireCreatedAtMs > timestampMs) {
+        throw new Error(
+          "Kaigi signal creation time must not exceed its ledger timestamp.",
+        );
+      }
+      const decrypted = parseKaigiChainAnswerPayload(
+        decryptKaigiPayload(chainSignal.encryptedSignal, hostKaigiKeys),
+      );
+      if (
+        decrypted.callId !== chainSignal.callId ||
+        decrypted.roomId !== chainSignal.callId ||
+        decrypted.participantAccountId !== wireParticipantAccountId ||
+        decrypted.walletIdentity !== wireParticipantAccountId ||
+        decrypted.createdAtMs !== wireCreatedAtMs
+      ) {
+        throw new Error(
+          "Kaigi answer payload must match its authenticated signal metadata.",
+        );
+      }
+      return {
+        entrypointHash,
+        authority: transactionAuthority,
+        timestampMs,
+        callId: decrypted.callId,
+        participantAccountId: decrypted.participantAccountId,
+        participantId: decrypted.participantId,
+        participantName: decrypted.participantName,
+        walletIdentity: decrypted.walletIdentity,
+        roomId: decrypted.roomId,
+        createdAtMs: decrypted.createdAtMs,
+        answerDescription: decrypted.description,
+      } satisfies KaigiMeetingSignalRecord;
+    });
     return {
       items,
       ...(response.next_cursor ? { nextCursor: response.next_cursor } : {}),

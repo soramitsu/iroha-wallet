@@ -2421,6 +2421,11 @@ const applyRemoteAnswerDescription = async (
   if (!peer || !peer.localDescription) {
     throw new Error(t("Create a meeting link first."));
   }
+  const previous = {
+    participantName: remoteParticipantName.value,
+    autoAppliedPacket: lastAutoAppliedAnswerPacket.value,
+    incomingPacket: incomingPacket.value,
+  };
   if (
     options?.participantName ||
     options?.participantId ||
@@ -2445,6 +2450,10 @@ const applyRemoteAnswerDescription = async (
     if (!isCurrent()) throw new CancelledKaigiOperation();
     remoteAnswerApplied.value = false;
     callStageActive.value = false;
+    // A rejected answer must not leave its participant on the stage.
+    remoteParticipantName.value = previous.participantName;
+    lastAutoAppliedAnswerPacket.value = previous.autoAppliedPacket;
+    incomingPacket.value = previous.incomingPacket;
     throw error;
   }
   syncPeerStateRefs(peer);
@@ -2526,26 +2535,36 @@ const startHostSignalWatch = async () => {
         return;
       }
       hostSignalPollFailed.value = false;
-      const nextSignal = page.items.find(
-        (signal) => !seenHostSignalHashes.has(signal.entrypointHash),
-      );
-      if (!nextSignal) {
-        if (page.nextCursor) {
-          hostSignalCursor = page.nextCursor;
+      // A Torii signal cursor continues one history snapshot. After its last
+      // page the next poll starts a fresh snapshot, so an answer committed
+      // later is still found; seen entrypoints are skipped.
+      hostSignalCursor = page.nextCursor;
+      let applied = false;
+      for (const signal of page.items) {
+        if (seenHostSignalHashes.has(signal.entrypointHash)) continue;
+        try {
+          await applyPolledAnswerSignal(signal);
+        } catch (error) {
+          if (error instanceof CancelledKaigiOperation || !contextIsActive()) {
+            throw error;
+          }
+          // WebRTC rejected this answer for the current offer: never retry
+          // it, and keep looking for a usable one.
+          seenHostSignalHashes.add(signal.entrypointHash);
+          continue;
         }
-        return;
+        seenHostSignalHashes.add(signal.entrypointHash);
+        applied = true;
+        break;
       }
-      await applyPolledAnswerSignal(nextSignal);
-      seenHostSignalHashes.add(nextSignal.entrypointHash);
-      if (page.nextCursor) {
-        hostSignalCursor = page.nextCursor;
-      }
-      if (contextIsActive()) {
+      if (applied && contextIsActive()) {
         clearHostSignalPolling();
       }
     } catch {
       if (contextIsActive()) {
         hostSignalPollFailed.value = true;
+        // An expired or rejected cursor must not fail every later poll.
+        hostSignalCursor = undefined;
       }
     } finally {
       if (contextVersion === hostSignalContextVersion) {

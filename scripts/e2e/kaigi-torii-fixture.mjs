@@ -8,6 +8,9 @@ import {
 } from "./current-read-api-fixture.mjs";
 import { isDeepStrictEqual } from "node:util";
 
+/** The ledger's reason for the create that the fixture rejects. */
+export const CREATE_REJECTION = "The fixture ledger rejected this create.";
+
 class FixtureAssertion extends Error {}
 
 function requireFixture(condition, safeMessage) {
@@ -19,6 +22,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
   const network = sdk.NetworkId.fromBytes(new Uint8Array(32).fill(17));
   const networkPrefix = 369;
   const foreignNetwork = sdk.NetworkId.fromBytes(new Uint8Array(32).fill(19));
+  let rejectCreate = false;
   let allowCreateFinality = false;
   let resolveQueued;
   const createQueued = new Promise((resolve) => {
@@ -31,17 +35,16 @@ export async function createKaigiToriiFixture(sdk, directory) {
   const quotes = new Map();
   const transactions = new Map();
   const blocks = new Map();
-  const statusChecks = new Map();
-  const transactionReads = new Map();
-  const blockReads = new Map();
+  /** Per submitted hash: its kind, outcome and the wallet's finality reads. */
+  const submits = new Map();
   let quoteCount = 0;
   const signals = [];
-  const writes = [];
   let meeting;
   let mode = "ready";
   let verifiedPolls = 0;
   let pollAvailable = false;
   let unavailablePolls = 0;
+  let signalReads = 0;
   let failure;
   const fee = {
     kind: { kind: "nexus", value: null },
@@ -65,7 +68,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
     const signer = participants.get(req.headers["x-iroha-account"]);
     requireFixture(
       signer,
-      "request must identify one of the two disposable accounts",
+      "request must identify one of the disposable accounts",
     );
     requireFixture(
       req.headers["x-iroha-public-key"] ===
@@ -148,6 +151,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
     const hash = sdk.hashSignedTransaction(bytes);
     const now = Date.now();
     const height = 42 + transactions.size;
+    const rejected = kind === "CreateKaigi" && rejectCreate;
     if (kind === "CreateKaigi") {
       const { call } = Kaigi.CreateKaigi;
       requireFixture(
@@ -170,6 +174,12 @@ export async function createKaigiToriiFixture(sdk, directory) {
             ?.ciphertextBase64Url === "string",
         "the host must create a transparent public call with an encrypted offer",
       );
+    }
+    if (rejected) {
+      // The ledger commits the rejection; no meeting exists afterwards.
+      rejectCreate = false;
+    } else if (kind === "CreateKaigi") {
+      const { call } = Kaigi.CreateKaigi;
       meeting = {
         call_id: call.id.domain_id + ":" + call.id.call_name,
         domain: call.id.domain_id,
@@ -232,7 +242,13 @@ export async function createKaigiToriiFixture(sdk, directory) {
       meeting.status = "ended";
       meeting.ended_at_ms = now;
     }
-    writes.push(kind);
+    submits.set(hash, {
+      kind,
+      rejected,
+      statusChecks: 0,
+      transactionReads: 0,
+      blockReads: 0,
+    });
     const created = new Date(now).toISOString();
     transactions.set(hash, {
       hash: asLiteral(hash),
@@ -241,8 +257,10 @@ export async function createKaigiToriiFixture(sdk, directory) {
       created_at: created,
       executable: "Instructions",
       executable_payload: {},
-      status: "Committed",
-      rejection_reason: null,
+      status: rejected ? "Rejected" : "Committed",
+      rejection_reason: rejected
+        ? { reason: "", message: CREATE_REJECTION }
+        : null,
       metadata: {},
       nonce: null,
       signature,
@@ -256,7 +274,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
       created_at: created,
       transactions_hash: asLiteral(hash),
       prev_block_hash: network.literal,
-      transactions_rejected: 0,
+      transactions_rejected: rejected ? 1 : 0,
       transactions_total: 1,
     });
   };
@@ -350,9 +368,12 @@ export async function createKaigiToriiFixture(sdk, directory) {
           tx && url.searchParams.get("scope") === "global",
           "status must name a submitted transaction with global scope",
         );
-        const checks = statusChecks.get(hash) ?? 0;
-        statusChecks.set(hash, checks + 1);
-        const heldCreate = tx.block === 42 && !allowCreateFinality;
+        const submit = submits.get(hash);
+        const checks = submit.statusChecks++;
+        const heldCreate =
+          submit.kind === "CreateKaigi" &&
+          !submit.rejected &&
+          !allowCreateFinality;
         if (heldCreate && checks >= 1) resolveQueued();
         if (checks === 0 || heldCreate) {
           return send({
@@ -364,7 +385,10 @@ export async function createKaigiToriiFixture(sdk, directory) {
         }
         return send({
           hash,
-          status: { kind: "Applied", block_height: tx.block },
+          status: {
+            kind: submit.rejected ? "Rejected" : "Applied",
+            block_height: tx.block,
+          },
           scope: "global",
           resolved_from: "state",
         });
@@ -377,7 +401,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
           tx?.authority === signer.accountId,
           "finality read must name the signer's submitted transaction",
         );
-        transactionReads.set(hash, (transactionReads.get(hash) ?? 0) + 1);
+        submits.get(hash).transactionReads++;
         return send(tx);
       }
       if (path.startsWith("/v1/explorer/blocks/")) {
@@ -387,7 +411,8 @@ export async function createKaigiToriiFixture(sdk, directory) {
           blocks.has(height),
           "finality read must name a submitted transaction's block",
         );
-        blockReads.set(height, (blockReads.get(height) ?? 0) + 1);
+        const [hash] = [...transactions].find(([, tx]) => tx.block === height);
+        submits.get(hash).blockReads++;
         return send(blocks.get(height));
       }
       if (
@@ -419,6 +444,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
           unavailablePolls++;
           return send({ error: "Signal service temporarily unavailable" }, 503);
         }
+        signalReads++;
         return send({ items: signals, has_more: false });
       }
       if (
@@ -454,6 +480,41 @@ export async function createKaigiToriiFixture(sdk, directory) {
         identity,
       );
     },
+    /** The ledger rejects the next create this server accepts. */
+    rejectNextCreate() {
+      rejectCreate = true;
+    },
+    /**
+     * Commit a copy of the last answer that its host cannot open: the sealed
+     * payload's authentication tag no longer matches.
+     */
+    addUndecryptableSignal() {
+      const signal = signals.at(-1);
+      const { encryptedSignal } = signal.metadata;
+      const tag = Buffer.from(encryptedSignal.authTagBase64Url, "base64url");
+      tag[0] ^= 1;
+      signals.push({
+        ...signal,
+        entrypoint_hash: "cd".repeat(32),
+        metadata: {
+          ...signal.metadata,
+          encryptedSignal: {
+            ...encryptedSignal,
+            authTagBase64Url: tag.toString("base64url"),
+          },
+        },
+      });
+    },
+    /** Resolve once the host has read the current signals `count` times. */
+    async waitForSignalReads(count, timeoutMs) {
+      const target = signalReads + count;
+      const deadline = Date.now() + timeoutMs;
+      while (signalReads < target) {
+        if (Date.now() > deadline)
+          throw new Error("The host stopped reading signals.");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    },
     async waitForCreateQueued(timeoutMs) {
       let timer;
       try {
@@ -484,11 +545,9 @@ export async function createKaigiToriiFixture(sdk, directory) {
     },
     result() {
       return {
-        writes: [...writes],
+        writes: [...submits.values()].map(({ kind }) => kind),
+        submits: [...submits.values()].map((submit) => ({ ...submit })),
         quoteCount,
-        statusChecks: [...statusChecks.values()],
-        transactionReads: [...transactionReads.values()],
-        blockReads: [...blockReads.values()],
         verifiedPolls,
         unavailablePolls,
         ended: meeting?.status === "ended",

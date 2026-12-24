@@ -106,7 +106,9 @@ const load = async () => {
   loading.value = true;
   error.value = "";
   try {
-    if (!activeAccount.value) {
+    // Governance reads are canonically signed: ask only for an active saved
+    // wallet whose secret is in the vault, otherwise send nothing.
+    if (!activeAccount.value || !session.hasAccount) {
       throw new Error(t("Create or restore a wallet first."));
     }
     const next = await getGovernanceCapabilities({
@@ -147,6 +149,7 @@ watch(
       session.connection.networkId,
       session.connection.networkPrefix,
       activeAccount.value?.accountId,
+      session.hasAccount,
     ] as const,
   () => void load(),
 );

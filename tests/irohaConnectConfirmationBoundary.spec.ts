@@ -34,7 +34,15 @@ const sessionConfirmation = (): IrohaConnectConfirmation => ({
     events: [],
     resources: ["example:domain:v1"],
   },
+  pairingDigestHex: "cd".repeat(32),
 });
+
+/** What main binds a raw approval to beyond the displayed preview. */
+const rawBinding = {
+  payloadSha256Hex: "ef".repeat(32),
+  signingKeyPublicKeyHex: "ab".repeat(32),
+  signingKeyGeneration: 1,
+};
 
 const review = (
   overrides: Partial<ConnectTransactionReview> = {},
@@ -74,6 +82,7 @@ describe("IrohaConnect native confirmation boundary", () => {
       isIrohaConnectConfirmation({
         kind: "sign_request_raw",
         ...context,
+        ...rawBinding,
         domainTag: "example:domain:v1",
         byteLength: 2,
         payloadPreviewHex: "00ff",
@@ -142,9 +151,67 @@ describe("IrohaConnect native confirmation boundary", () => {
       isIrohaConnectConfirmation({
         kind: "sign_request_raw",
         ...context,
+        ...rawBinding,
         domainTag: "example:domain:v1",
         byteLength: 2,
         payloadPreviewHex: "00",
+      }),
+    ).toBe(false);
+  });
+
+  it("requires the full-payload, signing-key and pairing bindings", () => {
+    const raw = {
+      kind: "sign_request_raw",
+      ...context,
+      ...rawBinding,
+      domainTag: "t",
+      byteLength: 1,
+      payloadPreviewHex: "00",
+    };
+    expect(isIrohaConnectConfirmation(raw)).toBe(true);
+    for (const candidate of [
+      { ...raw, payloadSha256Hex: undefined },
+      { ...raw, payloadSha256Hex: "EF".repeat(32) },
+      { ...raw, signingKeyPublicKeyHex: "ab".repeat(31) },
+      { ...raw, signingKeyGeneration: 0 },
+      { ...raw, signingKeyGeneration: 2 ** 32 },
+      { ...sessionConfirmation(), pairingDigestHex: "cd" },
+    ]) {
+      expect(isIrohaConnectConfirmation(candidate)).toBe(false);
+    }
+    const withoutDigest: Record<string, unknown> = { ...sessionConfirmation() };
+    delete withoutDigest.pairingDigestHex;
+    expect(isIrohaConnectConfirmation(withoutDigest)).toBe(false);
+  });
+
+  it("accepts an explicitly empty raw payload and nothing that blurs it", () => {
+    const raw = (byteLength: unknown, payloadPreviewHex: unknown) => ({
+      kind: "sign_request_raw",
+      ...context,
+      ...rawBinding,
+      domainTag: "t",
+      byteLength,
+      payloadPreviewHex,
+    });
+    // Zero bytes with no preview is the one empty form.
+    expect(isIrohaConnectConfirmation(raw(0, ""))).toBe(true);
+    for (const [byteLength, preview] of [
+      [0, "00"],
+      [1, ""],
+      [-0, ""],
+      [-1, ""],
+      [0.5, ""],
+      ["0", ""],
+      [0, null],
+    ] as const) {
+      expect(isIrohaConnectConfirmation(raw(byteLength, preview))).toBe(false);
+    }
+    // A transaction review is never empty.
+    expect(
+      isIrohaConnectConfirmation({
+        kind: "sign_request_tx",
+        ...context,
+        review: review({ payloadByteLength: 0 }),
       }),
     ).toBe(false);
   });
@@ -155,6 +222,7 @@ describe("IrohaConnect native confirmation boundary", () => {
         isIrohaConnectConfirmation({
           kind: "sign_request_raw",
           ...context,
+          ...rawBinding,
           domainTag,
           byteLength: 1,
           payloadPreviewHex: "00",

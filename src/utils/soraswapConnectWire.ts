@@ -2041,6 +2041,23 @@ export const hashConnectPermissions = (permissions: ConnectPermissions) =>
 export const hashConnectSignInProof = (proof: ConnectSignInProof) =>
   blake2b(encodeSignInProofPayload(proof), { dkLen: 32 });
 
+/** The approval preimage's commitment to the relay token, never the token. */
+export const connectRelayAuthHex = (sid: string, relayToken: string) => {
+  const token = relayToken.trim();
+  if (!token) {
+    throw new Error("IrohaConnect approval requires the relay token");
+  }
+  return bytesToHex(
+    sha256(
+      concatBytes(
+        RELAY_AUTH_DOMAIN,
+        requireByteLength(base64UrlToBytes(sid), 32, "approval sid"),
+        encoder.encode(token),
+      ),
+    ),
+  );
+};
+
 export const buildApprovePreimage = (input: {
   sid: string;
   networkId: string;
@@ -2071,10 +2088,9 @@ export const buildApprovePreimage = (input: {
     32,
     "approval sid",
   );
-  const relayToken = input.relayToken.trim();
-  if (!relayToken) {
-    throw new Error("IrohaConnect approval requires the relay token");
-  }
+  const relayAuth = hexToBytes(
+    connectRelayAuthHex(input.sid, input.relayToken),
+  );
   const networkIdBytes = exactNetworkIdBytes(
     input.networkId,
     "approval networkId",
@@ -2102,16 +2118,155 @@ export const buildApprovePreimage = (input: {
       "account_public_key",
       encodeCanonicalAccountPublicKeyFrame(input.accountPublicKeyHex),
     ),
+    taggedField("relay_auth", relayAuth),
   ];
-  fields.push(
-    taggedField(
-      "relay_auth",
-      sha256(
-        concatBytes(RELAY_AUTH_DOMAIN, sidBytes, encoder.encode(relayToken)),
+  return concatBytes(...fields);
+};
+
+/** Everything a pairing approval binds except the account's public key. */
+export type ConnectPairing = Readonly<{
+  networkId: string;
+  sid: string;
+  appPublicKeyHex: string;
+  walletCiphertextHex: string;
+  accountId: string;
+  relayAuthHex: string;
+}>;
+
+/**
+ * Digest of one pairing. The account's public key is read from the vault only
+ * after the user approves, so the exact preimage does not exist when the
+ * approval is recorded. This digest binds every other field; the account ID is
+ * itself a commitment to the one missing key.
+ */
+export const connectPairingDigestHex = (pairing: ConnectPairing): string =>
+  bytesToHex(
+    sha256(
+      encoder.encode(
+        JSON.stringify([
+          "iroha-wallet|connect-pairing|v1",
+          pairing.networkId,
+          pairing.sid,
+          pairing.appPublicKeyHex,
+          pairing.walletCiphertextHex,
+          pairing.accountId,
+          pairing.relayAuthHex,
+        ]),
       ),
     ),
   );
-  return concatBytes(...fields);
+
+/** Fields of a wallet-built approval preimage, in their exact order. */
+const APPROVE_PREIMAGE_FIELDS = [
+  "domain",
+  "kem",
+  "network_id",
+  "constraints",
+  "sid",
+  "app_pk",
+  "wallet_ct",
+  "account_id",
+  "account_public_key",
+  "relay_auth",
+] as const;
+const APPROVE_PREIMAGE_MAX_ACCOUNT_BYTES = 1_024;
+
+/**
+ * Parse exactly the preimage `buildApprovePreimage` builds: its ten tagged
+ * fields in order, each valid on its own, and nothing after `relay_auth`.
+ * Anything else throws, so a signer that accepts only this shape signs no
+ * prefix-matching, truncated or foreign record.
+ */
+export const parseConnectApprovePreimage = (
+  message: Uint8Array,
+): ConnectPairing & Readonly<{ accountPublicKeyHex: string }> => {
+  const requireExact = (condition: boolean) => {
+    if (!condition) {
+      throw new Error("Not an exact IrohaConnect approval preimage.");
+    }
+  };
+  const sameBytes = (left: Uint8Array, right: Uint8Array) =>
+    left.length === right.length &&
+    left.every((byte, index) => byte === right[index]);
+  requireExact(message instanceof Uint8Array);
+  const view = new DataView(
+    message.buffer,
+    message.byteOffset,
+    message.byteLength,
+  );
+  let offset = 0;
+  const take = (length: number) => {
+    requireExact(length <= message.length - offset);
+    offset += length;
+    return message.subarray(offset - length, offset);
+  };
+  const [
+    domain,
+    kem,
+    networkIdBytes,
+    constraints,
+    sid,
+    appPublicKey,
+    walletCiphertext,
+    accountIdBytes,
+    accountPublicKeyFrame,
+    relayAuth,
+  ] = APPROVE_PREIMAGE_FIELDS.map((tag) => {
+    const tagLength = view.getUint16(
+      take(2).byteOffset - view.byteOffset,
+      true,
+    );
+    requireExact(sameBytes(take(tagLength), encoder.encode(tag)));
+    const valueLength = view.getBigUint64(
+      take(8).byteOffset - view.byteOffset,
+      true,
+    );
+    requireExact(valueLength <= BigInt(message.length));
+    return take(Number(valueLength));
+  });
+  requireExact(offset === message.length);
+  requireExact(sameBytes(domain, APPROVE_DOMAIN) && sameBytes(kem, KEM_LABEL));
+  requireExact(sid.length === 32 && relayAuth.length === 32);
+  const networkId = NetworkId.fromBytes(networkIdBytes).literal;
+  requireExact(
+    sameBytes(
+      constraints,
+      blake2b(encodeConstraintsPayload(networkId), { dkLen: 32 }),
+    ),
+  );
+  const appPublicKeyHex = bytesToHex(appPublicKey);
+  requireConnectAppPublicKey(appPublicKeyHex, "approval app key");
+  requireConnectWalletCiphertext(
+    walletCiphertext,
+    "approval wallet ciphertext",
+  );
+  requireExact(accountIdBytes.length <= APPROVE_PREIMAGE_MAX_ACCOUNT_BYTES);
+  const accountId = new TextDecoder("utf-8", {
+    fatal: true,
+    ignoreBOM: true,
+  }).decode(accountIdBytes);
+  requireExact(accountId.length > 0 && accountId.trim() === accountId);
+  // The frame ends with the key's 32 bytes, each after a one-byte length.
+  // Re-encoding that key must reproduce the frame exactly.
+  const accountPublicKeyHex = bytesToHex(
+    accountPublicKeyFrame.slice(-64).filter((_byte, index) => index % 2 === 1),
+  );
+  requireExact(
+    accountPublicKeyHex.length === 64 &&
+      sameBytes(
+        accountPublicKeyFrame,
+        encodeCanonicalAccountPublicKeyFrame(accountPublicKeyHex),
+      ),
+  );
+  return Object.freeze({
+    networkId,
+    sid: bytesToBase64Url(sid),
+    appPublicKeyHex,
+    walletCiphertextHex: bytesToHex(walletCiphertext),
+    accountId,
+    accountPublicKeyHex,
+    relayAuthHex: bytesToHex(relayAuth),
+  });
 };
 
 const deriveDirectionKeys = (sharedSecret: Uint8Array, sid: string) => {
