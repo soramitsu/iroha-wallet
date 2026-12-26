@@ -29,6 +29,10 @@ import {
   isConnectTransactionReview,
   isExecutionRequestTransactionReview,
 } from "../src/utils/connectTransactionReview";
+import type {
+  IrohaConnectWalletContext,
+  IrohaConnectProcessedFrame,
+} from "../src/types/iroha";
 import type { ConnectTransactionReview } from "../src/types/connectTransactionReview";
 import { normalizeEndpointUrl } from "../src/utils/endpoint";
 import {
@@ -46,14 +50,10 @@ import {
 export const IROHA_CONNECT_CONFIRMATION_CHANNEL =
   "iroha-connect:confirm-current-v1";
 
-export type IrohaConnectWalletContext = {
-  toriiUrl: string;
-  chainId: string;
-  networkPrefix: number;
-  /** Endpoint-derived, pinned NetworkId (verified again by `assertContext`). */
-  networkId: string;
-  accountId: string;
-};
+export type {
+  IrohaConnectWalletContext,
+  IrohaConnectProcessedFrame,
+} from "../src/types/iroha";
 
 const WALLET_CONTEXT_FIELDS = [
   "toriiUrl",
@@ -94,13 +94,8 @@ export const requireSameIrohaConnectWalletContext = (
   };
 };
 
-type IrohaConnectConfirmationContext = {
+type IrohaConnectConfirmationContext = IrohaConnectWalletContext & {
   sid: string;
-  accountId: string;
-  toriiUrl: string;
-  chainId: string;
-  networkPrefix: number;
-  networkId: string;
 };
 
 export type IrohaConnectConfirmation =
@@ -517,21 +512,6 @@ type ActiveRequestSlot =
       phase: "resolving_signing_key" | "awaiting_confirmation" | "executing";
       request: PendingRequest;
     };
-
-export type IrohaConnectProcessedFrame =
-  | { kind: "server_event" }
-  | { kind: "closed"; reason: string }
-  | { kind: "response"; frameBase64: string; error: string }
-  | {
-      kind: "request";
-      requestToken: string;
-      requestType: "sign_request_raw" | "sign_request_tx";
-      domainTag: string | null;
-      byteLength: number;
-      payloadPreviewHex: string;
-      review: ConnectTransactionReview | null;
-    }
-  | { kind: "ignored" };
 
 const SESSION_APPROVAL_TTL_MS = 2 * 60_000;
 const REQUEST_APPROVAL_TTL_MS = 2 * 60_000;

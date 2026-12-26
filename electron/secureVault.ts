@@ -1,3 +1,4 @@
+import type { KaigiHostSessionSecretMaterial } from "../src/types/iroha";
 import { safeStorage } from "electron";
 import { AccountAddress } from "@iroha/iroha-js";
 import { spawn } from "node:child_process";
@@ -312,13 +313,7 @@ export type AccountSecretMaterial = {
   signingAlgorithm: string;
 };
 
-export type KaigiHostSessionSecretMaterial = {
-  inviteSecretBase64Url: string;
-  hostKaigiKeys: {
-    publicKeyBase64Url: string;
-    privateKeyBase64Url: string;
-  };
-};
+export type { KaigiHostSessionSecretMaterial } from "../src/types/iroha";
 
 type WindowsDpapi = {
   protect(value: string): Promise<string>;

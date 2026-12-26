@@ -369,46 +369,22 @@
             <div class="subscription-actions">
               <button
                 class="secondary"
-                :disabled="
-                  !subscriptionOperationSupported(
-                    pauseOperationForRecord(record),
-                  ) ||
-                  !recordBelongsToCurrentContext(record) ||
-                  recordHasPendingReconciliation(record) ||
-                  Boolean(actionBusy) ||
-                  !canPauseOrResume(record)
-                "
-                @click="togglePause(record)"
+                :disabled="recordActionDisabled(record, pauseAction(record))"
+                @click="runRecordAction(record, pauseAction(record))"
               >
                 {{ pauseLabel(record) }}
               </button>
               <button
                 class="secondary"
-                :disabled="
-                  !subscriptionOperationSupported(
-                    cancelOperationForRecord(record),
-                  ) ||
-                  !recordBelongsToCurrentContext(record) ||
-                  recordHasPendingReconciliation(record) ||
-                  Boolean(actionBusy) ||
-                  !canCancelOrKeep(record)
-                "
-                @click="toggleCancel(record)"
+                :disabled="recordActionDisabled(record, cancelAction(record))"
+                @click="runRecordAction(record, cancelAction(record))"
               >
                 {{ cancelLabel(record) }}
               </button>
               <button
                 class="ghost"
-                :disabled="
-                  !subscriptionOperationSupported(
-                    SUBSCRIPTION_WRITE_OPERATIONS.charge,
-                  ) ||
-                  !recordBelongsToCurrentContext(record) ||
-                  recordHasPendingReconciliation(record) ||
-                  Boolean(actionBusy) ||
-                  !canChargeNow(record)
-                "
-                @click="chargeNow(record)"
+                :disabled="recordActionDisabled(record, 'chargeNow')"
+                @click="runRecordAction(record, 'chargeNow')"
               >
                 {{ t("Charge now") }}
               </button>
@@ -461,6 +437,7 @@ import {
 import { useEndpointStore } from "@/stores/endpoint";
 import {
   useSubscriptionStore,
+  type SubscriptionDataContext,
   type SubscriptionPendingReconciliation,
 } from "@/stores/subscriptions";
 import { useSessionStore } from "@/stores/session";
@@ -468,7 +445,6 @@ import { isEndpointFeatureOperationSupported } from "@/utils/endpointFeatures";
 import type {
   SubscriptionActionResponseView,
   SubscriptionListItemView,
-  SubscriptionMutationActionView,
   SubscriptionPlanListItemView,
 } from "@/types/iroha";
 import {
@@ -509,7 +485,8 @@ const form = reactive({
   firstChargeAt: "",
 });
 const formError = ref("");
-const actionBusy = ref("");
+type SubscriptionAction = "create" | "record" | "reconcile";
+const actionBusy = ref<SubscriptionAction | "">("");
 const actionMessage = ref("");
 const workspaceMode = ref<"current" | "add">("current");
 const PROGRESSIVE_LIST_SIZE = 24;
@@ -523,9 +500,13 @@ const SUBSCRIPTION_WRITE_OPERATIONS = {
   resume: "POST /v1/subscriptions/{subscription_id}/resume",
   cancel: "POST /v1/subscriptions/{subscription_id}/cancel",
   keep: "POST /v1/subscriptions/{subscription_id}/keep",
-  charge: "POST /v1/subscriptions/{subscription_id}/charge-now",
+  chargeNow: "POST /v1/subscriptions/{subscription_id}/charge-now",
 } as const;
 
+type RecordAction = Exclude<
+  keyof typeof SUBSCRIPTION_WRITE_OPERATIONS,
+  "create"
+>;
 type SubscriptionWriteOperation =
   (typeof SUBSCRIPTION_WRITE_OPERATIONS)[keyof typeof SUBSCRIPTION_WRITE_OPERATIONS];
 
@@ -690,14 +671,6 @@ const pendingBlocksGeneratedSubscription = computed(() => {
   );
 });
 
-const recordHasPendingReconciliation = (record: SubscriptionListItemView) => {
-  const context = currentSubscriptionContext();
-  return Boolean(
-    context.toriiUrl &&
-      subscriptions.hasPendingForSubscription(context, record.subscription_id),
-  );
-};
-
 const pendingActionLabel = (pending: SubscriptionPendingReconciliation) => {
   switch (pending.action) {
     case "create":
@@ -856,41 +829,40 @@ const statusTone = (record: SubscriptionListItemView) => {
   }
 };
 
-const canPauseOrResume = (record: SubscriptionListItemView) =>
-  ["active", "paused"].includes(subscriptionStatusFromItem(record)) &&
-  !subscriptionHasPendingRetry(record);
+const pauseAction = (record: SubscriptionListItemView) =>
+  subscriptionStatusFromItem(record) === "paused" ? "resume" : "pause";
 
-const canCancelOrKeep = (record: SubscriptionListItemView) =>
-  ["active", "past_due"].includes(subscriptionStatusFromItem(record));
-
-const canChargeNow = (record: SubscriptionListItemView) =>
-  subscriptionStatusFromItem(record) === "active" &&
-  !subscriptionHasPendingRetry(record);
-
-const pauseOperationForRecord = (
-  record: SubscriptionListItemView,
-): SubscriptionWriteOperation =>
-  subscriptionStatusFromItem(record) === "paused"
-    ? SUBSCRIPTION_WRITE_OPERATIONS.resume
-    : SUBSCRIPTION_WRITE_OPERATIONS.pause;
-
-const cancelOperationForRecord = (
-  record: SubscriptionListItemView,
-): SubscriptionWriteOperation =>
-  subscriptionCancelAtPeriodEnd(record)
-    ? SUBSCRIPTION_WRITE_OPERATIONS.keep
-    : SUBSCRIPTION_WRITE_OPERATIONS.cancel;
-
-const recordBelongsToCurrentContext = (record: SubscriptionListItemView) =>
-  subscriptions.ownsRecord(record, currentSubscriptionContext());
+const cancelAction = (record: SubscriptionListItemView) =>
+  subscriptionCancelAtPeriodEnd(record) ? "keep" : "cancel";
 
 const pauseLabel = (record: SubscriptionListItemView) =>
-  subscriptionStatusFromItem(record) === "paused" ? t("Resume") : t("Pause");
+  pauseAction(record) === "resume" ? t("Resume") : t("Pause");
 
 const cancelLabel = (record: SubscriptionListItemView) =>
-  subscriptionCancelAtPeriodEnd(record)
+  cancelAction(record) === "keep"
     ? t("Keep subscription")
     : t("Cancel at period end");
+
+const recordActionDisabled = (
+  record: SubscriptionListItemView,
+  kind: RecordAction,
+) => {
+  const context = currentSubscriptionContext();
+  if (
+    !subscriptionOperationSupported(SUBSCRIPTION_WRITE_OPERATIONS[kind]) ||
+    !subscriptions.ownsRecord(record, context) ||
+    subscriptions.hasPendingForSubscription(context, record.subscription_id) ||
+    actionBusy.value
+  ) {
+    return true;
+  }
+  const status = subscriptionStatusFromItem(record);
+  if (kind === "cancel" || kind === "keep") {
+    return status !== "active" && status !== "past_due";
+  }
+  if (subscriptionHasPendingRetry(record)) return true;
+  return status !== (kind === "resume" ? "paused" : "active");
+};
 
 const billingTriggerId = (record: SubscriptionListItemView) =>
   String(record.subscription.billing_trigger_id ?? "").trim();
@@ -927,72 +899,65 @@ const resetForm = () => {
   form.firstChargeAt = "";
 };
 
-const captureActionContext = () => currentSubscriptionContext();
-
-const isCurrentAction = (
-  generation: number,
-  context: ReturnType<typeof captureActionContext>,
-) => generation === actionGeneration && subscriptions.isCurrentContext(context);
-
-const assertSuccessfulSubscriptionResult = (
+const actionSummary = (
+  action: SubscriptionAction,
   result: SubscriptionActionResponseView,
-  expectedSubscriptionId: string,
-  expectedAction: SubscriptionMutationActionView,
 ) => {
-  if (result.ok !== true) {
-    throw new Error("Subscription response did not confirm success.");
-  }
-  if (result.subscription_id !== expectedSubscriptionId) {
-    throw new Error(
-      "Subscription response does not match the requested subscription.",
-    );
-  }
-  if (result.action !== expectedAction) {
-    throw new Error(
-      "Subscription response does not match the requested action.",
-    );
-  }
-  if (!/^[0-9a-f]{64}$/u.test(result.tx_hash_hex)) {
-    throw new Error(
-      "Subscription response did not include a valid transaction hash.",
-    );
-  }
-  if (
-    result.finality?.status !== "finalized" ||
-    result.finality.transactionHash !== result.tx_hash_hex ||
-    !Number.isSafeInteger(result.finality.blockHeight) ||
-    result.finality.blockHeight < 1 ||
-    !/^[0-9a-f]{64}$/u.test(result.finality.blockHash) ||
-    !Number.isSafeInteger(result.finality.finalizedBlockHeight) ||
-    result.finality.finalizedBlockHeight < result.finality.blockHeight
-  ) {
-    throw new Error(
-      "Subscription response did not prove the transaction in a finalized block.",
-    );
-  }
-  if (
-    result.state_status !== "confirmed" &&
-    result.state_status !== "advanced" &&
-    result.state_status !== "indexing"
-  ) {
-    throw new Error(
-      "Subscription response did not include authoritative state reconciliation.",
-    );
+  const hash = shortenIdentifier(result.tx_hash_hex);
+  switch (action) {
+    case "create":
+      return t("Subscription finalized: {hash}", { hash });
+    case "record":
+      return t("Subscription action finalized: {hash}", { hash });
+    case "reconcile":
+      return result.state_status === "indexing"
+        ? t("Finalized transaction is still indexing: {hash}", { hash })
+        : t("Finalized subscription state reconciled: {hash}", { hash });
   }
 };
 
-const appendSubscriptionReconciliation = (
-  message: string,
-  result: SubscriptionActionResponseView,
-) =>
-  result.state_status === "indexing" && result.reconciliation_message
-    ? `${message} ${result.reconciliation_message}`
-    : message;
+const runSubscriptionAction = async (
+  action: SubscriptionAction,
+  execute: (
+    context: SubscriptionDataContext,
+  ) => Promise<SubscriptionActionResponseView>,
+) => {
+  const context = currentSubscriptionContext();
+  const generation = ++actionGeneration;
+  const isCurrent = () =>
+    generation === actionGeneration && subscriptions.isCurrentContext(context);
+  actionBusy.value = action;
+  actionMessage.value = "";
+  formError.value = "";
+  try {
+    // The store verifies the requested action, subscription, and finalized receipt.
+    const result = await execute(context);
+    if (!isCurrent()) return;
+    const block = t("Block {height}", { height: result.finality.blockHeight });
+    const message = appendTransactionFee(
+      `${actionSummary(action, result)} · ${block}`,
+      result,
+      t,
+      transactionFeeHintForEndpoint(context.toriiUrl),
+    );
+    actionMessage.value =
+      result.state_status === "indexing" && result.reconciliation_message
+        ? `${message} ${result.reconciliation_message}`
+        : message;
+    if (action === "create" && result.state_status !== "indexing") resetForm();
+    await subscriptions.refresh(context);
+  } catch (error) {
+    if (!isCurrent()) return;
+    formError.value =
+      error instanceof Error ? error.message : t("Action failed.");
+  } finally {
+    if (isCurrent()) actionBusy.value = "";
+  }
+};
 
-const subscribe = async () => {
+const subscribe = () => {
   formError.value = "";
   actionMessage.value = "";
-  const accountId = activeAccountId.value;
   const planId = form.planId.trim();
   if (!subscriptionCreateSupported.value) {
     formError.value = subscriptionWriteReason(
@@ -1000,7 +965,7 @@ const subscribe = async () => {
     );
     return;
   }
-  if (!accountId) {
+  if (!activeAccountId.value) {
     formError.value = t("Configure account first");
     return;
   }
@@ -1008,193 +973,44 @@ const subscribe = async () => {
     formError.value = t("Enter a plan ID.");
     return;
   }
-  const context = captureActionContext();
-  const generation = ++actionGeneration;
-  actionBusy.value = "create";
-  try {
-    const subscriptionId =
-      form.subscriptionId.trim() || generatedSubscriptionId.value;
-    const result = await subscriptions.create({
+  return runSubscriptionAction("create", (context) =>
+    subscriptions.create({
       ...context,
-      subscriptionId,
+      subscriptionId:
+        form.subscriptionId.trim() || generatedSubscriptionId.value,
       planId,
       firstChargeMs: parseFirstChargeMs(),
-    });
-    assertSuccessfulSubscriptionResult(result, subscriptionId, "create");
-    if (!isCurrentAction(generation, context)) {
-      return;
-    }
-    actionMessage.value = appendSubscriptionReconciliation(
-      appendTransactionFee(
-        `${t("Subscription finalized: {hash}", {
-          hash: shortenIdentifier(result.tx_hash_hex),
-        })} · ${t("Block {height}", {
-          height: result.finality.blockHeight,
-        })}`,
-        result,
-        t,
-        transactionFeeHintForEndpoint(context.toriiUrl),
-      ),
-      result,
-    );
-    if (result.state_status !== "indexing") {
-      resetForm();
-    }
-    await subscriptions.refresh(context);
-  } catch (error) {
-    if (!isCurrentAction(generation, context)) {
-      return;
-    }
-    formError.value =
-      error instanceof Error ? error.message : t("Action failed.");
-  } finally {
-    if (isCurrentAction(generation, context)) {
-      actionBusy.value = "";
-    }
-  }
+    }),
+  );
 };
 
-const runRecordAction = async (
+const runRecordAction = (
   record: SubscriptionListItemView,
-  kind: "pause" | "resume" | "cancel" | "keep" | "charge",
+  kind: RecordAction,
 ) => {
-  const accountId = activeAccountId.value;
-  const operation =
-    kind === "pause"
-      ? SUBSCRIPTION_WRITE_OPERATIONS.pause
-      : kind === "resume"
-        ? SUBSCRIPTION_WRITE_OPERATIONS.resume
-        : kind === "cancel"
-          ? SUBSCRIPTION_WRITE_OPERATIONS.cancel
-          : kind === "keep"
-            ? SUBSCRIPTION_WRITE_OPERATIONS.keep
-            : SUBSCRIPTION_WRITE_OPERATIONS.charge;
-  if (!accountId || !subscriptionOperationSupported(operation)) {
+  const operation = SUBSCRIPTION_WRITE_OPERATIONS[kind];
+  if (!activeAccountId.value || !subscriptionOperationSupported(operation)) {
     formError.value = subscriptionWriteReason(operation);
     return;
   }
-  const context = captureActionContext();
-  const generation = ++actionGeneration;
-  const subscriptionId = record.subscription_id;
-  actionBusy.value = `${subscriptionId}:${kind}`;
-  actionMessage.value = "";
-  formError.value = "";
-  try {
-    const input = {
-      ...context,
-      subscriptionId,
-    };
-    const result =
-      kind === "pause"
-        ? await subscriptions.pause(record, input)
-        : kind === "resume"
-          ? await subscriptions.resume(record, input)
-          : kind === "cancel"
-            ? await subscriptions.cancel(record, {
-                ...input,
-                cancelMode: "period_end",
-              })
-            : kind === "keep"
-              ? await subscriptions.keep(record, input)
-              : await subscriptions.chargeNow(record, input);
-    assertSuccessfulSubscriptionResult(
-      result,
-      subscriptionId,
-      kind === "charge" ? "charge_now" : kind,
-    );
-    if (!isCurrentAction(generation, context)) {
-      return;
+  return runSubscriptionAction("record", (context) => {
+    const input = { ...context, subscriptionId: record.subscription_id };
+    if (kind === "cancel") {
+      return subscriptions.cancel(record, {
+        ...input,
+        cancelMode: "period_end",
+      });
     }
-    actionMessage.value = appendSubscriptionReconciliation(
-      appendTransactionFee(
-        `${t("Subscription action finalized: {hash}", {
-          hash: shortenIdentifier(result.tx_hash_hex),
-        })} · ${t("Block {height}", {
-          height: result.finality.blockHeight,
-        })}`,
-        result,
-        t,
-        transactionFeeHintForEndpoint(context.toriiUrl),
-      ),
-      result,
-    );
-    await subscriptions.refresh(context);
-  } catch (error) {
-    if (!isCurrentAction(generation, context)) {
-      return;
-    }
-    formError.value =
-      error instanceof Error ? error.message : t("Action failed.");
-  } finally {
-    if (isCurrentAction(generation, context)) {
-      actionBusy.value = "";
-    }
-  }
+    return subscriptions[kind](record, input);
+  });
 };
 
-const reconcilePendingTransaction = async (
+const reconcilePendingTransaction = (
   pending: SubscriptionPendingReconciliation,
-) => {
-  const context = captureActionContext();
-  const generation = ++actionGeneration;
-  actionBusy.value = `reconcile:${pending.transactionHash}`;
-  actionMessage.value = "";
-  formError.value = "";
-  try {
-    const result = await subscriptions.reconcilePending(pending, context);
-    if (!isCurrentAction(generation, context)) {
-      return;
-    }
-    const message =
-      result.state_status === "indexing"
-        ? t("Finalized transaction is still indexing: {hash}", {
-            hash: shortenIdentifier(result.tx_hash_hex),
-          })
-        : t("Finalized subscription state reconciled: {hash}", {
-            hash: shortenIdentifier(result.tx_hash_hex),
-          });
-    actionMessage.value = appendSubscriptionReconciliation(
-      appendTransactionFee(
-        `${message} · ${t("Block {height}", {
-          height: result.finality.blockHeight,
-        })}`,
-        result,
-        t,
-        transactionFeeHintForEndpoint(context.toriiUrl),
-      ),
-      result,
-    );
-    await subscriptions.refresh(context);
-  } catch (error) {
-    if (!isCurrentAction(generation, context)) {
-      return;
-    }
-    formError.value =
-      error instanceof Error ? error.message : t("Action failed.");
-  } finally {
-    if (isCurrentAction(generation, context)) {
-      actionBusy.value = "";
-    }
-  }
-};
-
-const togglePause = (record: SubscriptionListItemView) => {
-  void runRecordAction(
-    record,
-    subscriptionStatusFromItem(record) === "paused" ? "resume" : "pause",
+) =>
+  runSubscriptionAction("reconcile", (context) =>
+    subscriptions.reconcilePending(pending, context),
   );
-};
-
-const toggleCancel = (record: SubscriptionListItemView) => {
-  void runRecordAction(
-    record,
-    subscriptionCancelAtPeriodEnd(record) ? "keep" : "cancel",
-  );
-};
-
-const chargeNow = (record: SubscriptionListItemView) => {
-  void runRecordAction(record, "charge");
-};
 
 const shortenIdentifier = (value: string) => {
   if (value.length <= 22) {
