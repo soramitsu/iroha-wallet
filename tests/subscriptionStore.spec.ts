@@ -80,6 +80,12 @@ const subscriptionContext = (input: {
   identityStatus: input.identityStatus ?? "matched",
 });
 
+const tairaContext = subscriptionContext({
+  toriiUrl: "https://taira.example",
+  accountId:
+    "testQﾌbﾏUｴﾙNﾆcNｶ3a4ヱ7ｺuｳMpRﾃBﾑﾈｼｻGxｵﾄEG9pXi7ﾂﾓｱｸUUﾙJﾛKyFﾛヰjWKNﾋ8N74X8",
+});
+
 describe("subscription store context ownership", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -314,6 +320,32 @@ describe("subscription store context ownership", () => {
     });
   });
 
+  it.each([
+    ["returned a duplicate id", ["one"], 2],
+    ["returned an invalid total", ["two"], 3],
+    ["ended before its declared total", [], 2],
+    ["exceeded its declared total", ["two", "three"], 2],
+  ] as const)(
+    "discards partial results when pagination %s",
+    async (reason, ids, total) => {
+      const plan = (plan_id: string) => ({ plan_id, plan: {} });
+      vi.mocked(listSubscriptions)
+        .mockResolvedValueOnce({ items: [record("one")], total: 2 })
+        .mockResolvedValueOnce({ items: ids.map((id) => record(id)), total });
+      vi.mocked(listSubscriptionPlans)
+        .mockResolvedValueOnce({ items: [plan("one")], total: 2 })
+        .mockResolvedValueOnce({ items: ids.map(plan), total });
+
+      const store = useSubscriptionStore();
+      await store.refresh(tairaContext);
+
+      expect(store.records).toEqual([]);
+      expect(store.plans).toEqual([]);
+      expect(store.recordsError).toBe(`Subscription pagination ${reason}.`);
+      expect(store.plansError).toBe(`Subscription plan pagination ${reason}.`);
+    },
+  );
+
   it("keeps plan and owned-record reads independent", async () => {
     vi.mocked(listSubscriptions)
       .mockRejectedValueOnce(new Error("owned records unavailable"))
@@ -363,6 +395,26 @@ describe("subscription finalized-state reconciliation", () => {
     setActivePinia(createPinia());
     vi.mocked(createSubscription).mockReset();
     vi.mocked(reconcileSubscriptionMutation).mockReset();
+  });
+
+  it("rejects a receipt for a different transaction before recording it", async () => {
+    const subscriptionId = "pending$subscriptions.universal";
+    vi.mocked(createSubscription).mockResolvedValue({
+      ok: true,
+      action: "create",
+      subscription_id: subscriptionId,
+      tx_hash_hex: "ab".repeat(32),
+      finality: finalizedBlockProof("cd".repeat(32)),
+      state_status: "indexing",
+      reconciliation_message: "Waiting for indexing.",
+    });
+    const store = useSubscriptionStore();
+    store.activateContext(tairaContext);
+    await expect(
+      store.create({ ...tairaContext, subscriptionId, planId: "plan" }),
+    ).rejects.toThrow("did not prove the transaction in a finalized block");
+    expect(store.pendingReconciliations).toEqual([]);
+    expect(store.mutationKeysInFlight).toEqual([]);
   });
 
   it("retains an indexing finality receipt, blocks duplicate submits, and reconciles only the exact context", async () => {

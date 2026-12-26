@@ -11,6 +11,9 @@ import {
   prepareAssetTransfer,
   confirmAssetTransfer,
   cancelAssetTransfer,
+  copyTextToClipboard,
+  getNexusLifecycle,
+  listVpnReceipts,
 } from "@/services/iroha";
 import { TAIRA_CHAIN_ID } from "@/constants/chains";
 import { TAIRA_NETWORK_ID } from "./helpers/inspectedTaira";
@@ -184,5 +187,50 @@ describe("current Iroha service bridge", () => {
     await getSoraCloudHfLeaseStatus(input);
 
     expect(getStatus).toHaveBeenCalledWith(input);
+  });
+});
+
+describe("Iroha service forwarding", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("resolves the current bridge at each call and preserves the method receiver and result", () => {
+    vi.stubGlobal("iroha", undefined);
+    expect(() => listVpnReceipts()).toThrow("Iroha bridge is unavailable");
+
+    const receipts = Promise.resolve([]);
+    const api = { listVpnReceipts: vi.fn(() => receipts) };
+    vi.stubGlobal("iroha", api);
+    expect(listVpnReceipts()).toBe(receipts);
+    expect(api.listVpnReceipts.mock.contexts[0]).toBe(api);
+
+    const replacement = { listVpnReceipts: vi.fn().mockResolvedValue([]) };
+    vi.stubGlobal("iroha", replacement);
+    const input = { toriiUrl: "https://taira.example" };
+    void listVpnReceipts(input);
+    expect(replacement.listVpnReceipts).toHaveBeenCalledExactlyOnceWith(input);
+  });
+
+  it("defaults transfer review cancellation to an empty selector", () => {
+    const api = { cancelAssetTransfer: vi.fn() };
+    vi.stubGlobal("iroha", api);
+    cancelAssetTransfer();
+    expect(api.cancelAssetTransfer).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it("wraps endpoint URLs and clipboard text in the preload request objects", async () => {
+    const api = {
+      ping: vi.fn(),
+      getNexusLifecycle: vi.fn(),
+      copyTextToClipboard: vi.fn(),
+    };
+    vi.stubGlobal("iroha", api);
+    const toriiUrl = "https://taira.example";
+    const text = "  case code  ";
+    await pingTorii(toriiUrl);
+    await getNexusLifecycle(toriiUrl);
+    await copyTextToClipboard(text);
+    expect(api.ping).toHaveBeenCalledExactlyOnceWith({ toriiUrl });
+    expect(api.getNexusLifecycle).toHaveBeenCalledExactlyOnceWith({ toriiUrl });
+    expect(api.copyTextToClipboard).toHaveBeenCalledExactlyOnceWith({ text });
   });
 });

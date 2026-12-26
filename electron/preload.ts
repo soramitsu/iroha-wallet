@@ -1,3 +1,4 @@
+import type { AccountSecretMaterial as SigningMaterial } from "./secureVault";
 import { requireClipboardText } from "./clipboard";
 import { fetchRegisteredAccountSigningKey } from "./accountSigningKeyLookup";
 import { parseIrohaConnectDeepLink } from "./deepLink";
@@ -6,27 +7,19 @@ import {
   IROHA_CONNECT_DEEP_LINK_AVAILABLE_CHANNEL,
   IROHA_CONNECT_DEEP_LINK_DOM_EVENT,
 } from "./irohaConnectDeepLinkChannels";
-import type { OfflineBridge } from "../src/types/offline";
 import {
   createOfflineWalletReadClient,
   readOfflineWalletOriginal,
 } from "./offlineWalletRead";
 import { readSccpSnapshot } from "./sccpRead";
-import type { SccpBridge } from "../src/types/sccp";
 import { resolveWalletSigningCapabilities } from "./walletSigningCapabilities";
-import type { WalletSigningContext } from "../src/types/iroha";
 import { BackupReviewBoundary } from "./backupReview";
-import type {
-  BackupBridge,
-  EncryptedBackupExportResult,
-} from "../src/types/backup";
+import type { EncryptedBackupExportResult } from "../src/types/backup";
 import {
   readAccountActivity,
   projectTransactionDetail,
 } from "./accountActivity";
-import type { ActivityBridge } from "../src/types/activity";
 import { appearanceBridge } from "./appearancePreload";
-import type { AppearanceBridge } from "../src/types/appearance";
 import { contextBridge, ipcRenderer } from "electron";
 import {
   AssetTransferReviewBoundary,
@@ -34,12 +27,7 @@ import {
 } from "./assetTransferReview";
 import type {
   AssetTransferContext,
-  PendingAssetTransfer,
   PrepareAssetTransferInput,
-  PreparedAssetTransfer,
-  ConfirmAssetTransferInput,
-  AssetTransferConfirmation,
-  CancelAssetTransferInput,
 } from "../src/types/assetTransfer";
 import {
   assembleSoracloudHfSharedLeaseJoinRequest,
@@ -60,9 +48,6 @@ import {
   normalizeAssetHoldingId,
   signQuotedTransactionPayload,
   type KaigiCallView,
-  type Page,
-  type ToriiAccountAssetRow,
-  type ToriiTransactionRow,
 } from "@iroha/iroha-js";
 import {
   generateKeyPair as generateSdkKeyPair,
@@ -85,11 +70,7 @@ import {
   normalizePublicLaneStakePayload,
   normalizePublicLaneValidatorsPayload,
   readApiErrorDetail,
-  type ExplorerAccountQrResponse,
   type NexusLifecycleView,
-  type PublicLaneRewardsResponseView,
-  type PublicLaneStakeResponseView,
-  type PublicLaneValidatorsResponseView,
 } from "./preload-utils";
 import {
   extractGovernanceStats,
@@ -105,10 +86,37 @@ import {
 } from "../src/utils/soracloud";
 import type {
   AccountAddressView,
-  NetworkStatsResponse,
+  AccountAssetsInput,
+  AccountAssetsResponse,
+  AccountPageInput,
+  AccountTransactionsResponse,
+  AuthenticatedAccountReadInput,
+  IrohaBridge,
+  KaigiHostSessionSecretMaterial,
+  KaigiMeetingPrivacy,
+  KaigiMeetingSignalRecord,
+  KaigiMeetingSignalsPage,
+  KaigiMeetingView,
+  KaigiOfferDescription,
+  KaigiPeerIdentityReveal,
   RecoveryAccountInput,
+  SoraCloudHfLeaseJoinInput,
+  SoraCloudHfLeaseLeaveInput,
+  SoraCloudHfLeaseStatusInput,
   SoraCloudHfLeaseStatusResponseView,
   SoraCloudStorageClassView,
+  SubscriptionActionResponseView,
+  SubscriptionCreateInput,
+  SubscriptionListInput,
+  SubscriptionPageInput,
+  SubscriptionListResponseView,
+  SubscriptionMutationActionView,
+  SubscriptionMutationInput,
+  SubscriptionPlanListResponseView,
+  SubscriptionReconcileInput,
+  SubscriptionStatusView,
+  TransactionSubmissionResult,
+  WalletAccountContext,
 } from "../src/types/iroha";
 import {
   readTransactionFee,
@@ -119,7 +127,6 @@ import {
   assertFinalizedTransactionEvidence,
   parseGlobalPipelineStatus,
   waitForFinalizedTransaction,
-  type TransactionFinalityProof,
 } from "./transactionFinality";
 import { nodeFetch } from "./nodeFetch";
 import { buildSignedToriiRequest } from "./signedToriiRequest";
@@ -136,14 +143,12 @@ import {
 } from "./endpointInspector";
 import type {
   EndpointFeature,
-  EndpointInspection,
   EndpointNetworkContext,
 } from "../src/types/endpointInspection";
 import { createOffThreadConnectTransactionReviewer } from "./connectTransactionReviewClient";
 import {
   IROHA_CONNECT_CONFIRMATION_CHANNEL,
   IrohaConnectBoundary,
-  type IrohaConnectProcessedFrame,
   type IrohaConnectWalletContext,
 } from "./irohaConnectBoundary";
 import {
@@ -174,7 +179,6 @@ import {
   KAIGI_SECRET_BOX_SCHEMA,
   type KaigiSealedBox,
   type KaigiSecretBox,
-  type KaigiX25519KeyPair,
 } from "./kaigiCrypto";
 import {
   KaigiSignalEndpointFault,
@@ -204,6 +208,7 @@ import { normalizeCanonicalAssetDefinitionId } from "./assetDefinitionId";
 import { parseCanonicalQuantity } from "../src/utils/quantity";
 import type { GovernanceCapabilitiesV1 } from "./governanceCapabilities";
 import { fetchSignedGovernanceCapabilities } from "./governanceCapabilitiesRead";
+import { SubscriptionMutationBoundary } from "./subscriptionMutationBoundary";
 import {
   classifySubscriptionStateConfirmation,
   decodeSubscriptionActionMutationDraft,
@@ -225,15 +230,6 @@ import {
 
 installGlobalIrohaJsNativeBinding(import.meta.url);
 
-type ToriiConfig = {
-  toriiUrl: string;
-};
-
-type SigningAlgorithmOption = {
-  id: string;
-  label: string;
-  isDefault: boolean;
-};
 const trimString = (value: unknown): string => String(value ?? "").trim();
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -265,22 +261,12 @@ const storeAccountSecretInVault = async (input: {
   await ipcRenderer.invoke("vault:storeAccountSecret", input);
 };
 
-type AccountSecretMaterial = {
-  privateKeyHex: string;
-  signingAlgorithm: string;
-};
-
-type KaigiHostSessionSecretMaterial = {
-  inviteSecretBase64Url: string;
-  hostKaigiKeys: KaigiSignalKeyPair;
-};
-
 const getAccountSecretMaterialFromVault = async (
   accountId: string,
-): Promise<AccountSecretMaterial | null> =>
+): Promise<SigningMaterial | null> =>
   (await ipcRenderer.invoke("vault:getAccountSecretMaterial", {
     accountId,
-  })) as AccountSecretMaterial | null;
+  })) as SigningMaterial | null;
 
 const listAccountSecretFlagsFromVault = async (
   accountIds: string[],
@@ -311,513 +297,10 @@ const deleteKaigiHostSessionSecretFromVault = async (
   });
 };
 
-type HealthResponse = Awaited<ReturnType<ToriiClient["getHealth"]>> | null;
-type RegisterAccountInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  domainId: string;
-  metadata?: Record<string, unknown>;
-  authorityAccountId: string;
-};
-
-type ResolveAccountAliasInput = {
-  toriiUrl: string;
-  alias: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-};
-
-type AccountAliasResolutionResponse = {
-  alias: string;
-  accountId: string;
-  resolved: boolean;
-  source?: string;
-};
-
-type ExplorerMetricsResponse = Awaited<
-  ReturnType<ToriiClient["getExplorerMetrics"]>
->;
-
-type VpnAvailabilityResponse = {
-  platformSupported: boolean;
-  helperManaged: boolean;
-  helperReady: boolean;
-  serverReachable: boolean;
-  profileAvailable: boolean;
-  actionsEnabled: boolean;
-  status: "ready" | "unsupported" | "unavailable" | "error";
-  message: string;
-  helperVersion: string;
-  platform: string;
-  controllerInstalled: boolean;
-  controllerVersion: string | null;
-  controllerKind: string | null;
-  controllerPath: string | null;
-  repairRequired: boolean;
-  systemTunnelConfigured: boolean;
-  systemTunnelActive: boolean;
-  systemTunnelKind: string | null;
-  systemTunnelInterface: string | null;
-  systemTunnelService: string | null;
-};
-
-type VpnProfileResponse = Awaited<ReturnType<ToriiClient["getVpnProfile"]>>;
-
-type VpnStatusResponse = {
-  state:
-    | "idle"
-    | "connecting"
-    | "connected"
-    | "disconnecting"
-    | "reconciling"
-    | "remote-delete-pending"
-    | "repair-needed"
-    | "error";
-  sessionId: string | null;
-  exitClass: "standard" | "low-latency" | "high-security" | null;
-  relayEndpoint: string | null;
-  connectedAtMs: number | null;
-  expiresAtMs: number | null;
-  durationMs: number;
-  bytesIn: number;
-  bytesOut: number;
-  routePushes: string[];
-  excludedRoutes: string[];
-  dnsServers: string[];
-  tunnelAddresses: string[];
-  mtuBytes: number;
-  helperStatus: string;
-  controllerInstalled: boolean;
-  controllerVersion: string | null;
-  controllerKind: string | null;
-  reconcileState: string | null;
-  repairRequired: boolean;
-  remoteSessionActive: boolean;
-  systemTunnelActive: boolean;
-  systemTunnelKind: string | null;
-  systemTunnelInterface: string | null;
-  systemTunnelService: string | null;
-  errorMessage: string | null;
-  lastReceipt: VpnReceiptResponse | null;
-};
-
-type VpnReceiptResponse = {
-  sessionId: string;
-  accountId: string;
-  exitClass: "standard" | "low-latency" | "high-security";
-  relayEndpoint: string;
-  meterFamily: string;
-  connectedAtMs: number;
-  disconnectedAtMs: number;
-  durationMs: number;
-  bytesIn: number;
-  bytesOut: number;
-  status:
-    | "disconnected"
-    | "expired"
-    | "replaced"
-    | "settlement_pending"
-    | "settled";
-  receiptSource: "torii" | "relay" | "wsv";
-  quoteId: string;
-  paymentTxHash: string;
-  feeAssetId: string;
-  escrowAccountId: string;
-  operatorAccountId: string;
-  leaseFee: string;
-  earnedFee: string;
-  refundedFee: string;
-  leaseIdHex: string;
-  settleLeaseInstruction: {
-    wireId: string;
-    payloadHex: string;
-  } | null;
-};
-
-type AssetsResponse = Page<ToriiAccountAssetRow>;
-type TransactionsResponse = Page<ToriiTransactionRow>;
-
-type KaigiSignalKeyPair = KaigiX25519KeyPair;
-type KaigiMeetingPrivacy = "transparent";
-type KaigiPeerIdentityReveal = "RevealAfterJoin";
-type KaigiOfferDescription = {
-  type: "offer";
-  sdp: string;
-};
-type KaigiAnswerDescription = {
-  type: "answer";
-  sdp: string;
-};
-
-type KaigiCreateMeetingInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  hostAccountId: string;
-  callId: string;
-  title?: string;
-  scheduledStartMs: number;
-  meetingCode: string;
-  inviteSecretBase64Url: string;
-  hostDisplayName: string;
-  hostParticipantId: string;
-  hostKaigiPublicKeyBase64Url: string;
-  offerDescription: KaigiOfferDescription;
-};
-
-type KaigiJoinMeetingInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  participantAccountId: string;
-  callId: string;
-  inviteSecretBase64Url: string;
-  participantId: string;
-  participantName: string;
-  answerDescription: KaigiAnswerDescription;
-};
-
-type KaigiGetMeetingInput = {
-  toriiUrl: string;
-  callId: string;
-  inviteSecretBase64Url: string;
-};
-
-type KaigiPollMeetingSignalsInput = {
-  toriiUrl: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  callId: string;
-  hostKaigiKeys: KaigiSignalKeyPair;
-  afterTimestampMs?: number;
-  limit?: number;
-  cursor?: string;
-};
-
-type KaigiEndMeetingInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  hostAccountId: string;
-  callId: string;
-  endedAtMs?: number;
-};
-
-type KaigiMeetingSignalRecord = {
-  entrypointHash: string;
-  authority?: string;
-  timestampMs?: number;
-  callId: string;
-  participantAccountId?: string;
-  participantId: string;
-  participantName: string;
-  walletIdentity?: string;
-  roomId?: string;
-  createdAtMs: number;
-  answerDescription: KaigiAnswerDescription;
-};
-
-type KaigiMeetingSignalsPage = {
-  items: KaigiMeetingSignalRecord[];
-  nextCursor?: string;
-};
-
-type KaigiMeetingView = {
-  callId: string;
-  meetingCode: string;
-  title?: string;
-  hostAccountId?: string;
-  hostDisplayName?: string;
-  hostParticipantId?: string;
-  hostKaigiPublicKeyBase64Url: string;
-  scheduledStartMs: number;
-  expiresAtMs: number;
-  createdAtMs: number;
-  live: boolean;
-  ended: boolean;
-  endedAtMs?: number;
-  privacyMode: KaigiMeetingPrivacy;
-  peerIdentityReveal: KaigiPeerIdentityReveal;
-  rosterRootHex: string;
-  offerDescription: KaigiOfferDescription;
-};
-
-type NexusPublicLaneBaseInput = {
-  toriiUrl: string;
-  laneId: number;
-};
-
-type NexusPublicLaneStakeInput = NexusPublicLaneBaseInput & {
-  validator?: string;
-};
-
-type NexusPublicLaneRewardsInput = NexusPublicLaneBaseInput & {
-  account: string;
-  assetHoldingId?: string;
-  uptoEpoch?: number;
-};
-
-type BondPublicLaneStakeInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  laneId: number;
-  stakeAccountId: string;
-  validator: string;
-  amount: string;
-};
-
-type RegisterPublicLaneValidatorInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  laneId: number;
-  validatorAccountId: string;
-  stakeAccountId?: string;
-  peerId: string;
-  selfStake: string;
-  metadata?: Record<string, unknown>;
-};
-
-type FinalizePublicLaneUnbondInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  laneId: number;
-  stakeAccountId: string;
-  validator: string;
-  requestId: string;
-};
-
-type ClaimPublicLaneRewardsInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  laneId: number;
-  stakeAccountId: string;
-};
-
-type AuthenticatedAccountReadInput = {
-  toriiUrl: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-};
-
-type AccountAssetsInput = AuthenticatedAccountReadInput & {
-  assetDefinitionId?: string;
-  limit?: number;
-  cursor?: string;
-};
-
-type AccountTransactionsInput = AuthenticatedAccountReadInput & {
-  limit?: number;
-  cursor?: string;
-};
-
-type VpnAvailabilityInput = {
-  toriiUrl: string;
-};
-
-type VpnConnectInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  accountId: string;
-  networkPrefix: number;
-  exitClass: "standard" | "low-latency" | "high-security";
-};
-
-type VpnDisconnectInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  accountId: string;
-  networkPrefix: number;
-};
-
-type VpnStatusInput = Partial<VpnDisconnectInput>;
-
-type SubscriptionStatusView =
-  | "active"
-  | "paused"
-  | "past_due"
-  | "canceled"
-  | "suspended";
-
-type SubscriptionPlanListResponseView = {
-  items: Array<{
-    plan_id: string;
-    plan: Record<string, unknown>;
-  }>;
-  total: number;
-};
-
-type SubscriptionListItemView = {
-  subscription_id: string;
-  subscription: Record<string, unknown>;
-  invoice: Record<string, unknown> | null;
-  plan: Record<string, unknown> | null;
-};
-
-type SubscriptionListResponseView = {
-  items: SubscriptionListItemView[];
-  total: number;
-};
-
-type TransactionFeeView = TransactionFeeLike;
-
-type TransactionSubmissionResultView = {
-  hash: string;
-  fee?: TransactionFeeView | null;
-  finality: TransactionFinalityProof;
-};
-
-type SubscriptionMutationActionView = "create" | SubscriptionActionDraftName;
-
-type SubscriptionActionResponseView = {
-  ok: boolean;
-  action: SubscriptionMutationActionView;
-  subscription_id: string;
-  tx_hash_hex: string;
-  finality: TransactionFinalityProof;
-  state_status: "confirmed" | "advanced" | "indexing";
-  reconciliation_message?: string;
-  fee?: TransactionFeeView | null;
-  billing_trigger_id?: string;
-  usage_trigger_id?: string | null;
-  first_charge_ms?: number;
-};
-
-type SubscriptionListPlansInput = {
-  toriiUrl: string;
-  provider?: string;
-  limit?: number;
-  offset?: number;
-};
-
-type SubscriptionListInput = {
-  toriiUrl: string;
-  ownedBy?: string;
-  provider?: string;
-  status?: SubscriptionStatusView;
-  limit?: number;
-  offset?: number;
-};
-
-type SubscriptionGetInput = {
-  toriiUrl: string;
-  subscriptionId: string;
-};
-
-type SubscriptionCreateInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  subscriptionId: string;
-  planId: string;
-  firstChargeMs?: number;
-};
-
-type SubscriptionActionInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  subscriptionId: string;
+type SubscriptionActionInput = SubscriptionMutationInput & {
   chargeAtMs?: number;
   cancelMode?: SubscriptionCancelMode;
 };
-
-type SubscriptionReconcileInput = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  subscriptionId: string;
-  action: SubscriptionMutationActionView;
-  transactionHash: string;
-};
-
-type PendingSubscriptionReconciliation = {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  subscriptionId: string;
-  action: SubscriptionMutationActionView;
-  transactionHash: string;
-  expected: SubscriptionStateDraft;
-  plan: Record<string, unknown> | null;
-  receipt: SubscriptionActionResponseView;
-};
-
-const pendingSubscriptionReconciliations = new Map<
-  string,
-  PendingSubscriptionReconciliation
->();
-const inFlightSubscriptionMutations = new Set<string>();
-
-const subscriptionMutationScopeKey = (input: {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  subscriptionId: string;
-}) =>
-  [
-    normalizeBaseUrl(input.toriiUrl),
-    input.chainId,
-    input.networkId,
-    String(input.networkPrefix),
-    input.accountId,
-    input.subscriptionId,
-  ].join("\u001f");
-
-type SoraCloudHfLeaseStatusInput = {
-  toriiUrl: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  repoId: string;
-  revision: string;
-  storageClass: SoraCloudStorageClassView;
-  leaseTermMs: number;
-};
-
-type SoraCloudHfLeaseJoinInput = SoraCloudHfLeaseStatusInput & {
-  chainId: string;
-  serviceName: string;
-  apartmentName: string | null;
-  leaseAssetDefinitionId: string;
-  baseFee: string;
-};
-
-type SoraCloudHfLeaseLeaveInput = SoraCloudHfLeaseStatusInput & {
-  chainId: string;
-  serviceName: string | null;
-  apartmentName: string | null;
-};
-
-type SoraCloudHfLeaseRenewInput = SoraCloudHfLeaseJoinInput;
 
 const RENDERER_WALLET_SIGNING_FIELDS = new Set([
   "privateKeyHex",
@@ -895,205 +378,6 @@ const assertExactSoraCloudInputKeys: (
 
 const SORACLOUD_HF_LEASE_TYPED_CODEC_ERROR =
   "The installed @iroha/iroha-js release has no typed HF lease leave/renew provenance and instruction codecs.";
-
-type IrohaBridge = OfflineBridge &
-  AppearanceBridge &
-  SccpBridge &
-  ActivityBridge &
-  BackupBridge & {
-    saveAccountQr(input: {
-      svg: string;
-    }): Promise<{ status: "saved" | "cancelled" }>;
-    ping(config: ToriiConfig): Promise<HealthResponse>;
-    inspectEndpoint(
-      config: EndpointNetworkContext,
-    ): Promise<EndpointInspection>;
-    getWalletSigningAlgorithms(
-      config: WalletSigningContext,
-    ): Promise<SigningAlgorithmOption[]>;
-    deriveAccountFromRecoveryPhrase(
-      input: RecoveryAccountInput,
-    ): AccountAddressView;
-    storeAccountFromRecoveryPhrase(
-      input: RecoveryAccountInput,
-    ): Promise<AccountAddressView>;
-    generateKaigiSignalKeyPair(): KaigiSignalKeyPair;
-    isSecureVaultAvailable(): Promise<boolean>;
-    storeKaigiHostSessionSecret(input: {
-      secretId: string;
-      material: KaigiHostSessionSecretMaterial;
-    }): Promise<void>;
-    getKaigiHostSessionSecret(input: {
-      secretId: string;
-    }): Promise<KaigiHostSessionSecretMaterial | null>;
-    deleteKaigiHostSessionSecret(input: { secretId: string }): Promise<void>;
-    listAccountSecretFlags(input: {
-      accountIds: string[];
-    }): Promise<Record<string, boolean>>;
-    migrateMinamotoAccountSecrets(input: {
-      publicKeysHex: string[];
-    }): Promise<void>;
-    copyTextToClipboard(input: { text: string }): Promise<void>;
-    deriveAccountAddress(input: {
-      publicKeyHex: string;
-      networkPrefix?: number;
-      signingAlgorithm?: string;
-    }): {
-      accountId: string;
-      publicKeyHex: string;
-      signingAlgorithm: string;
-    };
-    normalizeAccountId(input: {
-      accountId: string;
-      networkPrefix: number;
-    }): string;
-    resolveAccountAlias(
-      input: ResolveAccountAliasInput,
-    ): Promise<AccountAliasResolutionResponse>;
-    registerAccount(
-      input: RegisterAccountInput,
-    ): Promise<TransactionSubmissionResultView>;
-    getPendingAssetTransfer(
-      context: AssetTransferContext,
-    ): Promise<PendingAssetTransfer | null>;
-    prepareAssetTransfer(
-      input: PrepareAssetTransferInput,
-    ): Promise<PreparedAssetTransfer>;
-    confirmAssetTransfer(
-      input: ConfirmAssetTransferInput,
-    ): Promise<AssetTransferConfirmation>;
-    cancelAssetTransfer(input: CancelAssetTransferInput): void;
-    confirmEndpointIdentity(toriiUrl: string, networkId: string): Promise<void>;
-    setIrohaConnectContext(input: IrohaConnectWalletContext): void;
-    resetIrohaConnectBoundary(): void;
-    prepareIrohaConnectSession(
-      input: Parameters<IrohaConnectBoundary["prepareSession"]>[0],
-    ): ReturnType<IrohaConnectBoundary["prepareSession"]>;
-    approveIrohaConnectSession(
-      input: Parameters<IrohaConnectBoundary["approveSession"]>[0],
-    ): ReturnType<IrohaConnectBoundary["approveSession"]>;
-    processIrohaConnectFrame(input: {
-      sessionToken: string;
-      frameBase64: string;
-    }): Promise<IrohaConnectProcessedFrame>;
-    takePendingIrohaConnectDeepLink(): Promise<string | null>;
-    approveIrohaConnectRequest(
-      input: Parameters<IrohaConnectBoundary["approveRequest"]>[0],
-    ): ReturnType<IrohaConnectBoundary["approveRequest"]>;
-    rejectIrohaConnectRequest(
-      input: Parameters<IrohaConnectBoundary["rejectRequest"]>[0],
-    ): ReturnType<IrohaConnectBoundary["rejectRequest"]>;
-    closeIrohaConnectSession(input: { sessionToken: string }): void;
-    fetchAccountAssets(input: AccountAssetsInput): Promise<AssetsResponse>;
-    fetchAccountTransactions(
-      input: AccountTransactionsInput,
-    ): Promise<TransactionsResponse>;
-    getGovernanceCapabilities(input: {
-      toriiUrl: string;
-      networkId: string;
-      networkPrefix: number;
-      accountId: string;
-    }): Promise<GovernanceCapabilitiesV1>;
-    getExplorerMetrics(
-      input: AuthenticatedAccountReadInput,
-    ): Promise<ExplorerMetricsResponse | null>;
-    getNetworkStats(
-      input: AuthenticatedAccountReadInput & {
-        assetDefinitionId: string;
-      },
-    ): Promise<NetworkStatsResponse>;
-    getExplorerAccountQr(input: {
-      toriiUrl: string;
-      accountId: string;
-    }): Promise<ExplorerAccountQrResponse>;
-    getVpnAvailability(
-      input: VpnAvailabilityInput,
-    ): Promise<VpnAvailabilityResponse>;
-    getVpnProfile(input: VpnAvailabilityInput): Promise<VpnProfileResponse>;
-    getVpnStatus(input?: VpnStatusInput): Promise<VpnStatusResponse>;
-    connectVpn(input: VpnConnectInput): Promise<VpnStatusResponse>;
-    disconnectVpn(input?: VpnDisconnectInput): Promise<VpnStatusResponse>;
-    repairVpn(): Promise<VpnStatusResponse>;
-    listVpnReceipts(input?: VpnStatusInput): Promise<VpnReceiptResponse[]>;
-    createKaigiMeeting(
-      input: KaigiCreateMeetingInput,
-    ): Promise<TransactionSubmissionResultView>;
-    getKaigiCall(input: KaigiGetMeetingInput): Promise<KaigiMeetingView>;
-    joinKaigiMeeting(
-      input: KaigiJoinMeetingInput,
-    ): Promise<TransactionSubmissionResultView>;
-    pollKaigiMeetingSignals(
-      input: KaigiPollMeetingSignalsInput,
-    ): Promise<KaigiMeetingSignalsPage>;
-    endKaigiMeeting(
-      input: KaigiEndMeetingInput,
-    ): Promise<TransactionSubmissionResultView>;
-    getNexusLifecycle(config: ToriiConfig): Promise<NexusLifecycleView>;
-    getNexusPublicLaneValidators(
-      input: NexusPublicLaneBaseInput,
-    ): Promise<PublicLaneValidatorsResponseView>;
-    getNexusPublicLaneStake(
-      input: NexusPublicLaneStakeInput,
-    ): Promise<PublicLaneStakeResponseView>;
-    getNexusPublicLaneRewards(
-      input: NexusPublicLaneRewardsInput,
-    ): Promise<PublicLaneRewardsResponseView>;
-    listSubscriptionPlans(
-      input: SubscriptionListPlansInput,
-    ): Promise<SubscriptionPlanListResponseView>;
-    listSubscriptions(
-      input: SubscriptionListInput,
-    ): Promise<SubscriptionListResponseView>;
-    getSubscription(
-      input: SubscriptionGetInput,
-    ): Promise<SubscriptionListItemView>;
-    createSubscription(
-      input: SubscriptionCreateInput,
-    ): Promise<SubscriptionActionResponseView>;
-    pauseSubscription(
-      input: SubscriptionActionInput,
-    ): Promise<SubscriptionActionResponseView>;
-    resumeSubscription(
-      input: SubscriptionActionInput,
-    ): Promise<SubscriptionActionResponseView>;
-    cancelSubscription(
-      input: SubscriptionActionInput,
-    ): Promise<SubscriptionActionResponseView>;
-    keepSubscription(
-      input: SubscriptionActionInput,
-    ): Promise<SubscriptionActionResponseView>;
-    chargeSubscriptionNow(
-      input: SubscriptionActionInput,
-    ): Promise<SubscriptionActionResponseView>;
-    reconcileSubscriptionMutation(
-      input: SubscriptionReconcileInput,
-    ): Promise<SubscriptionActionResponseView>;
-    getSoraCloudHfLeaseStatus(
-      input: SoraCloudHfLeaseStatusInput,
-    ): Promise<SoraCloudHfLeaseStatusResponseView>;
-    joinSoraCloudHfLease(
-      input: SoraCloudHfLeaseJoinInput,
-    ): Promise<TransactionSubmissionResultView>;
-    leaveSoraCloudHfLease(
-      input: SoraCloudHfLeaseLeaveInput,
-    ): Promise<TransactionSubmissionResultView>;
-    renewSoraCloudHfLease(
-      input: SoraCloudHfLeaseRenewInput,
-    ): Promise<TransactionSubmissionResultView>;
-    getParameters(input: ToriiConfig): Promise<Record<string, unknown>>;
-    bondPublicLaneStake(
-      input: BondPublicLaneStakeInput,
-    ): Promise<TransactionSubmissionResultView>;
-    registerPublicLaneValidator(
-      input: RegisterPublicLaneValidatorInput,
-    ): Promise<TransactionSubmissionResultView>;
-    finalizePublicLaneUnbond(
-      input: FinalizePublicLaneUnbondInput,
-    ): Promise<TransactionSubmissionResultView>;
-    claimPublicLaneRewards(
-      input: ClaimPublicLaneRewardsInput,
-    ): Promise<TransactionSubmissionResultView>;
-  };
 
 class ApiRequestError extends Error {
   status: number;
@@ -1438,11 +722,6 @@ window.addEventListener("pagehide", () => {
   backupReviews.cancel();
   void ipcRenderer.invoke("wallet-files:cancel");
 });
-
-type SigningMaterial = {
-  privateKeyHex: string;
-  signingAlgorithm: string;
-};
 
 const normalizeSigningMaterial = (
   material: SigningMaterial,
@@ -2337,15 +1616,12 @@ const inspectEndpointWithCanonicalIdentity = async (
   return inspectEndpointIdentity({ ...input, networkId });
 };
 
-const assertWriteConnectionMatchesEndpoint = async (input: {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  feature: EndpointFeature;
-  operation?: string;
-}) => {
+const assertWriteConnectionMatchesEndpoint = async (
+  input: WalletAccountContext & {
+    feature: EndpointFeature;
+    operation?: string;
+  },
+) => {
   const pin = await resolveEndpointPin(input.toriiUrl);
   if (
     !pin.matchesObservation ||
@@ -2408,9 +1684,9 @@ const normalizeFirstAccountIdCandidate = (
   throw new Error(`${label} must be a non-empty string.`);
 };
 
-const resolveAccountAliasSelector = async (
-  input: ResolveAccountAliasInput,
-): Promise<AccountAliasResolutionResponse> => {
+const resolveAccountAliasSelector: IrohaBridge["resolveAccountAlias"] = async (
+  input,
+) => {
   const selector = trimString(input.alias);
   if (!selector) {
     throw new Error("alias must be a non-empty string.");
@@ -2466,9 +1742,7 @@ const resolveAccountAliasSelector = async (
   throw new Error(`Account alias "${selector}" was not found.`);
 };
 
-const fetchKaigiMeetingView = async (
-  input: KaigiGetMeetingInput,
-): Promise<KaigiMeetingView> => {
+const fetchKaigiMeetingView: IrohaBridge["getKaigiCall"] = async (input) => {
   const callId = normalizeKaigiCallId(input.callId, "callId");
   const payload = await getClient(input.toriiUrl).getKaigiCall(callId);
   if (!payload) {
@@ -2515,8 +1789,6 @@ const normalizeOptionalPositiveInteger = (
   return value as number;
 };
 
-const normalizeFirstReleaseSubscriptionId = normalizeCanonicalSubscriptionId;
-
 const normalizeOptionalListInteger = (
   value: unknown,
   label: string,
@@ -2538,15 +1810,11 @@ const normalizeOptionalListInteger = (
 };
 
 const buildSubscriptionActionDraftBody = (
-  input: SubscriptionActionInput,
   action: SubscriptionActionDraftName,
   authority: string,
+  chargeAtMs: number | undefined,
+  cancelMode: SubscriptionCancelMode | undefined,
 ) => {
-  const chargeAtMs = normalizeOptionalPositiveInteger(
-    input.chargeAtMs,
-    "chargeAtMs",
-  );
-  const cancelMode = input.cancelMode;
   if (
     cancelMode !== undefined &&
     cancelMode !== "immediate" &&
@@ -2583,7 +1851,7 @@ const buildSubscriptionActionDraftBody = (
 };
 
 const listSubscriptionPlansFromTorii = async (
-  input: SubscriptionListPlansInput,
+  input: SubscriptionPageInput,
 ): Promise<SubscriptionPlanListResponseView> => {
   const endpoint = buildNexusEndpoint(
     input.toriiUrl,
@@ -2641,12 +1909,10 @@ const listSubscriptionsFromTorii = async (
   );
 };
 
-const getSubscriptionFromTorii = async (
-  input: SubscriptionGetInput,
-): Promise<SubscriptionListItemView> => {
-  const subscriptionId = normalizeFirstReleaseSubscriptionId(
-    input.subscriptionId,
-  );
+const getSubscriptionFromTorii: IrohaBridge["getSubscription"] = async (
+  input,
+) => {
+  const subscriptionId = normalizeCanonicalSubscriptionId(input.subscriptionId);
   const endpoint = buildNexusEndpoint(
     input.toriiUrl,
     `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
@@ -2702,11 +1968,6 @@ const getSubscriptionPlanFromTorii = async (
     `Subscription plan ${planId} is not present in the live plan registry.`,
   );
 };
-
-const inspectSubscriptionDraftTriggerAction = (
-  encodedAction: string,
-  networkPrefix: number,
-): unknown => inspectSubscriptionTriggerAction(encodedAction, networkPrefix);
 
 const postExactSubscriptionDraft = async (input: {
   toriiUrl: string;
@@ -2819,83 +2080,93 @@ const confirmSubscriptionResultingState = async (input: {
   };
 };
 
-const buildSubscriptionMutationReceipt = (
-  draft: SubscriptionCreateMutationDraft | SubscriptionActionMutationDraft,
-  submission: {
-    hash: string;
-    fee?: TransactionFeeView | null;
-    finality: TransactionFinalityProof;
-  },
-  confirmation: {
-    stateStatus: "confirmed" | "advanced" | "indexing";
-    reconciliationMessage?: string;
-  },
-): SubscriptionActionResponseView => ({
-  ok: true,
-  action: draft.action,
-  subscription_id: draft.subscription_id,
-  tx_hash_hex: submission.hash,
-  finality: submission.finality,
-  state_status: confirmation.stateStatus,
-  ...(confirmation.reconciliationMessage
-    ? { reconciliation_message: confirmation.reconciliationMessage }
-    : {}),
-  ...(submission.fee ? { fee: submission.fee } : {}),
-  ...(draft.action === "create"
-    ? {
-        billing_trigger_id: draft.billing_trigger_id,
-        usage_trigger_id: draft.usage_trigger_id,
-        first_charge_ms: draft.first_charge_ms,
-      }
-    : {}),
-});
+const subscriptionMutations = new SubscriptionMutationBoundary();
 
-const beginSubscriptionMutation = (scopeKey: string) => {
-  if (pendingSubscriptionReconciliations.has(scopeKey)) {
-    throw new Error(
-      "A finalized subscription transaction for this subscription is still indexing. Reconcile it before submitting another action.",
-    );
-  }
-  if (inFlightSubscriptionMutations.has(scopeKey)) {
-    throw new Error(
-      "A subscription transaction for this subscription is already in progress.",
-    );
-  }
-  inFlightSubscriptionMutations.add(scopeKey);
-};
-
-const rememberSubscriptionReconciliation = (input: {
-  scopeKey: string;
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-  draft: SubscriptionCreateMutationDraft | SubscriptionActionMutationDraft;
-  plan: Record<string, unknown> | null;
-  receipt: SubscriptionActionResponseView;
-}) => {
-  if (input.receipt.state_status !== "indexing") {
-    pendingSubscriptionReconciliations.delete(input.scopeKey);
-    return;
-  }
-  pendingSubscriptionReconciliations.set(input.scopeKey, {
-    toriiUrl: normalizeBaseUrl(input.toriiUrl),
+const verifySubscriptionScope = async (
+  input: SubscriptionMutationInput,
+  operation?: string,
+) => {
+  const connection = await assertWriteConnectionMatchesEndpoint({
+    toriiUrl: input.toriiUrl,
     chainId: input.chainId,
     networkId: input.networkId,
     networkPrefix: input.networkPrefix,
     accountId: input.accountId,
-    subscriptionId: input.draft.subscription_id,
-    action: input.draft.action,
-    transactionHash: input.receipt.tx_hash_hex,
-    expected:
-      input.draft.action === "create"
-        ? input.draft.resulting_subscription
-        : input.draft.details.resulting_subscription,
-    plan: input.plan,
-    receipt: input.receipt,
+    feature: "subscriptionWrites",
+    operation,
   });
+  const accountId = normalizeCanonicalAccountIdLiteral(
+    input.accountId,
+    "accountId",
+    connection.networkPrefix,
+  );
+  const subscriptionId = normalizeCanonicalSubscriptionId(input.subscriptionId);
+  return {
+    ...connection,
+    toriiUrl: input.toriiUrl,
+    accountId,
+    subscriptionId,
+    scopeKey: JSON.stringify([
+      normalizeBaseUrl(input.toriiUrl),
+      connection.chainId,
+      connection.networkId,
+      connection.networkPrefix,
+      accountId,
+      subscriptionId,
+    ]),
+  };
 };
+
+const subscriptionMutationSteps = (
+  {
+    toriiUrl,
+    networkId,
+    networkPrefix,
+    accountId,
+    subscriptionId,
+  }: SubscriptionMutationInput,
+  operationLabel: string,
+) => ({
+  async resolvePrivateKey() {
+    const material = await resolveSigningMaterial({
+      accountId,
+      operationLabel,
+    });
+    if (material.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
+      throw new Error(
+        "Subscription canonical authentication currently requires an Ed25519 wallet.",
+      );
+    }
+    return hexToBuffer(material.privateKeyHex, "privateKeyHex");
+  },
+  submit: (
+    draft: SubscriptionCreateMutationDraft | SubscriptionActionMutationDraft,
+    privateKey: Buffer,
+  ) =>
+    quoteAndSubmitInstructions({
+      toriiUrl,
+      networkId,
+      networkPrefix,
+      authority: accountId,
+      instructions: draft.decoded_instructions,
+      privateKey,
+      signingAlgorithm: DEFAULT_SIGNING_ALGORITHM,
+    }),
+  confirm: ({
+    expected,
+    plan,
+  }: {
+    expected: SubscriptionStateDraft;
+    plan: Record<string, unknown> | null;
+  }) =>
+    confirmSubscriptionResultingState({
+      toriiUrl,
+      subscriptionId,
+      networkPrefix,
+      expected,
+      plan,
+    }),
+});
 
 const normalizeSubscriptionMutationAction = (
   value: unknown,
@@ -2916,167 +2187,79 @@ const normalizeSubscriptionMutationAction = (
 const createSubscriptionOnTorii = async (
   input: SubscriptionCreateInput,
 ): Promise<SubscriptionActionResponseView> => {
-  let mutationScopeKey: string | null = null;
-  try {
-    const writeConnection = await assertWriteConnectionMatchesEndpoint({
-      toriiUrl: input.toriiUrl,
-      chainId: input.chainId,
-      networkId: input.networkId,
-      networkPrefix: input.networkPrefix,
-      accountId: input.accountId,
-      feature: "subscriptionWrites",
-      operation: "POST /v1/subscriptions",
-    });
-    const accountId = normalizeCanonicalAccountIdLiteral(
-      input.accountId,
-      "accountId",
-      writeConnection.networkPrefix,
-    );
-    const subscriptionId = normalizeFirstReleaseSubscriptionId(
-      input.subscriptionId,
-    );
-    mutationScopeKey = subscriptionMutationScopeKey({
-      toriiUrl: input.toriiUrl,
-      chainId: writeConnection.chainId,
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId,
-      subscriptionId,
-    });
-    beginSubscriptionMutation(mutationScopeKey);
-
-    const planId = normalizeCanonicalAssetDefinitionId(input.planId);
-    const firstChargeMs = normalizeOptionalPositiveInteger(
-      input.firstChargeMs,
-      "firstChargeMs",
-    );
-    const [plan, signingMaterial] = await Promise.all([
-      getSubscriptionPlanFromTorii(input.toriiUrl, planId),
-      resolveSigningMaterial({
-        accountId,
-        operationLabel: "Create subscription",
-      }),
-    ]);
-    if (signingMaterial.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-      throw new Error(
-        "Subscription canonical authentication currently requires an Ed25519 wallet.",
-      );
-    }
-    const privateKey = hexToBuffer(
-      signingMaterial.privateKeyHex,
-      "privateKeyHex",
-    );
-    const body: Record<string, unknown> = {
-      authority: accountId,
-      subscription_id: subscriptionId,
-      plan_id: planId,
-      ...(firstChargeMs === undefined
-        ? {}
-        : { first_charge_ms: firstChargeMs }),
-    };
-    const response = await postExactSubscriptionDraft({
-      toriiUrl: input.toriiUrl,
-      networkId: writeConnection.networkId,
-      accountId,
-      path: "/v1/subscriptions",
-      body,
-      privateKey,
-      signingAlgorithm: signingMaterial.signingAlgorithm,
-      label: "Create subscription draft",
-    });
-    const draft = decodeSubscriptionCreateMutationDraft(
-      response.payload,
-      {
+  const writeConnection = await verifySubscriptionScope(
+    input,
+    "POST /v1/subscriptions",
+  );
+  const { toriiUrl, accountId, subscriptionId, scopeKey } = writeConnection;
+  const planId = normalizeCanonicalAssetDefinitionId(input.planId);
+  const firstChargeMs = normalizeOptionalPositiveInteger(
+    input.firstChargeMs,
+    "firstChargeMs",
+  );
+  return subscriptionMutations.execute(scopeKey, {
+    ...subscriptionMutationSteps(writeConnection, "Create subscription"),
+    loadSnapshot: () => getSubscriptionPlanFromTorii(toriiUrl, planId),
+    async reviewDraft(plan, privateKey) {
+      const body = {
         authority: accountId,
-        subscriptionId,
-        planId,
-        plan,
-        firstChargeMs,
-        resolvedChargeWindow:
-          firstChargeMs === undefined
-            ? {
-                requestStartedAtMs: response.requestStartedAtMs,
-                responseReceivedAtMs: response.responseReceivedAtMs,
-                clockSkewMs: SUBSCRIPTION_RESOLVED_TIME_CLOCK_SKEW_MS,
-              }
-            : undefined,
-        networkPrefix: writeConnection.networkPrefix,
-      },
-      (instruction) =>
-        decodeDraftInstruction(instruction, writeConnection.networkPrefix),
-      (encodedAction) =>
-        inspectSubscriptionDraftTriggerAction(
-          encodedAction,
-          writeConnection.networkPrefix,
-        ),
-    );
-    const freshPlan = await getSubscriptionPlanFromTorii(
-      input.toriiUrl,
-      planId,
-    );
-    if (
-      !subscriptionPlanSnapshotsMatch(
-        plan,
-        freshPlan,
-        writeConnection.networkPrefix,
-      )
-    ) {
-      throw new Error(
-        "The live subscription plan changed while its authenticated draft was being reviewed.",
-      );
-    }
-    const tx = await quoteAndSignInstructionTransaction({
-      toriiUrl: input.toriiUrl,
-      networkId: writeConnection.networkId,
-      authority: accountId,
-      networkPrefix: writeConnection.networkPrefix,
-      instructions: draft.decoded_instructions,
-      metadata: {},
-      privateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        signingMaterial.signingAlgorithm,
-      ),
-    });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      input.toriiUrl,
-      tx.signedTransaction,
-      {
+        subscription_id: subscriptionId,
+        plan_id: planId,
+        ...(firstChargeMs === undefined
+          ? {}
+          : { first_charge_ms: firstChargeMs }),
+      };
+      const response = await postExactSubscriptionDraft({
+        toriiUrl,
         networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
         accountId,
+        path: "/v1/subscriptions",
+        body,
         privateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      },
-    );
-    const confirmation = await confirmSubscriptionResultingState({
-      toriiUrl: input.toriiUrl,
-      subscriptionId,
-      networkPrefix: writeConnection.networkPrefix,
-      expected: draft.resulting_subscription,
-      plan: freshPlan,
-    });
-    const receipt = buildSubscriptionMutationReceipt(
-      draft,
-      submission,
-      confirmation,
-    );
-    rememberSubscriptionReconciliation({
-      scopeKey: mutationScopeKey,
-      toriiUrl: input.toriiUrl,
-      chainId: writeConnection.chainId,
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId,
-      draft,
-      plan: freshPlan,
-      receipt,
-    });
-    return receipt;
-  } finally {
-    if (mutationScopeKey) {
-      inFlightSubscriptionMutations.delete(mutationScopeKey);
-    }
-  }
+        signingAlgorithm: DEFAULT_SIGNING_ALGORITHM,
+        label: "Create subscription draft",
+      });
+      const draft = decodeSubscriptionCreateMutationDraft(
+        response.payload,
+        {
+          authority: accountId,
+          subscriptionId,
+          planId,
+          plan,
+          firstChargeMs,
+          resolvedChargeWindow:
+            firstChargeMs === undefined
+              ? {
+                  requestStartedAtMs: response.requestStartedAtMs,
+                  responseReceivedAtMs: response.responseReceivedAtMs,
+                  clockSkewMs: SUBSCRIPTION_RESOLVED_TIME_CLOCK_SKEW_MS,
+                }
+              : undefined,
+          networkPrefix: writeConnection.networkPrefix,
+        },
+        (instruction) =>
+          decodeDraftInstruction(instruction, writeConnection.networkPrefix),
+        (encodedAction) =>
+          inspectSubscriptionTriggerAction(
+            encodedAction,
+            writeConnection.networkPrefix,
+          ),
+      );
+      const freshPlan = await getSubscriptionPlanFromTorii(toriiUrl, planId);
+      if (
+        !subscriptionPlanSnapshotsMatch(
+          plan,
+          freshPlan,
+          writeConnection.networkPrefix,
+        )
+      ) {
+        throw new Error(
+          "The live subscription plan changed while its authenticated draft was being reviewed.",
+        );
+      }
+      return { draft, plan: freshPlan };
+    },
+  });
 };
 
 const postSubscriptionActionToTorii = async (
@@ -3084,202 +2267,105 @@ const postSubscriptionActionToTorii = async (
   routeAction: "pause" | "resume" | "cancel" | "keep" | "charge-now",
   operationLabel: string,
 ): Promise<SubscriptionActionResponseView> => {
-  const draftAction: SubscriptionActionDraftName =
-    routeAction === "charge-now" ? "charge_now" : routeAction;
-  let mutationScopeKey: string | null = null;
-  try {
-    const writeConnection = await assertWriteConnectionMatchesEndpoint({
-      toriiUrl: input.toriiUrl,
-      chainId: input.chainId,
-      networkId: input.networkId,
-      networkPrefix: input.networkPrefix,
-      accountId: input.accountId,
-      feature: "subscriptionWrites",
-      operation: `POST /v1/subscriptions/{subscription_id}/${routeAction}`,
-    });
-    const accountId = normalizeCanonicalAccountIdLiteral(
-      input.accountId,
-      "accountId",
-      writeConnection.networkPrefix,
-    );
-    const subscriptionId = normalizeFirstReleaseSubscriptionId(
-      input.subscriptionId,
-    );
-    mutationScopeKey = subscriptionMutationScopeKey({
-      toriiUrl: input.toriiUrl,
-      chainId: writeConnection.chainId,
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId,
-      subscriptionId,
-    });
-    beginSubscriptionMutation(mutationScopeKey);
-    const chargeAtMs = normalizeOptionalPositiveInteger(
-      input.chargeAtMs,
-      "chargeAtMs",
-    );
-    const body = buildSubscriptionActionDraftBody(
-      input,
-      draftAction,
-      accountId,
-    );
-    const [current, signingMaterial] = await Promise.all([
-      getSubscriptionFromTorii({
-        toriiUrl: input.toriiUrl,
-        subscriptionId,
-      }),
-      resolveSigningMaterial({ accountId, operationLabel }),
-    ]);
-    if (signingMaterial.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-      throw new Error(
-        "Subscription canonical authentication currently requires an Ed25519 wallet.",
-      );
-    }
-    const privateKey = hexToBuffer(
-      signingMaterial.privateKeyHex,
-      "privateKeyHex",
-    );
-    const path = `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/${routeAction}`;
-    const response = await postExactSubscriptionDraft({
-      toriiUrl: input.toriiUrl,
-      networkId: writeConnection.networkId,
-      accountId,
-      path,
-      body,
-      privateKey,
-      signingAlgorithm: signingMaterial.signingAlgorithm,
-      label: `${operationLabel} draft`,
-    });
-    const draft = decodeSubscriptionActionMutationDraft(
-      response.payload,
-      {
-        authority: accountId,
-        subscriptionId,
-        action: draftAction,
-        currentSubscription: current.subscription,
-        currentPlan: current.plan,
-        chargeAtMs,
-        resolvedChargeWindow:
-          chargeAtMs === undefined &&
-          (draftAction === "resume" || draftAction === "charge_now")
-            ? {
-                requestStartedAtMs: response.requestStartedAtMs,
-                responseReceivedAtMs: response.responseReceivedAtMs,
-                clockSkewMs: SUBSCRIPTION_RESOLVED_TIME_CLOCK_SKEW_MS,
-              }
-            : undefined,
-        cancelMode: input.cancelMode,
-        networkPrefix: writeConnection.networkPrefix,
-      },
-      (instruction) =>
-        decodeDraftInstruction(instruction, writeConnection.networkPrefix),
-      (encodedAction) =>
-        inspectSubscriptionDraftTriggerAction(
-          encodedAction,
-          writeConnection.networkPrefix,
-        ),
-    );
-    const freshCurrent = await getSubscriptionFromTorii({
-      toriiUrl: input.toriiUrl,
-      subscriptionId,
-    });
-    if (
-      !subscriptionStateSnapshotsMatch(
-        current.subscription,
-        freshCurrent.subscription,
-        writeConnection.networkPrefix,
-      )
-    ) {
-      throw new Error(
-        "The live subscription state changed while its authenticated action draft was being reviewed.",
-      );
-    }
-    const planUnchanged =
-      current.plan === null || freshCurrent.plan === null
-        ? current.plan === freshCurrent.plan
-        : subscriptionPlanSnapshotsMatch(
-            current.plan,
-            freshCurrent.plan,
-            writeConnection.networkPrefix,
-          );
-    if (!planUnchanged) {
-      throw new Error(
-        "The live subscription plan changed while its authenticated action draft was being reviewed.",
-      );
-    }
-    const tx = await quoteAndSignInstructionTransaction({
-      toriiUrl: input.toriiUrl,
-      networkId: writeConnection.networkId,
-      authority: accountId,
-      networkPrefix: writeConnection.networkPrefix,
-      instructions: draft.decoded_instructions,
-      metadata: {},
-      privateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        signingMaterial.signingAlgorithm,
-      ),
-    });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      input.toriiUrl,
-      tx.signedTransaction,
-      {
+  const writeConnection = await verifySubscriptionScope(
+    input,
+    `POST /v1/subscriptions/{subscription_id}/${routeAction}`,
+  );
+  const { toriiUrl, accountId, subscriptionId, scopeKey } = writeConnection;
+  const draftAction = routeAction === "charge-now" ? "charge_now" : routeAction;
+  const chargeAtMs = normalizeOptionalPositiveInteger(
+    input.chargeAtMs,
+    "chargeAtMs",
+  );
+  const cancelMode = input.cancelMode;
+  const body = buildSubscriptionActionDraftBody(
+    draftAction,
+    accountId,
+    chargeAtMs,
+    cancelMode,
+  );
+  const path = `/v1/subscriptions/${encodeURIComponent(subscriptionId)}/${routeAction}`;
+  return subscriptionMutations.execute(scopeKey, {
+    ...subscriptionMutationSteps(writeConnection, operationLabel),
+    loadSnapshot: () => getSubscriptionFromTorii({ toriiUrl, subscriptionId }),
+    async reviewDraft(current, privateKey) {
+      const response = await postExactSubscriptionDraft({
+        toriiUrl,
         networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
         accountId,
+        path,
+        body,
         privateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      },
-    );
-    const confirmation = await confirmSubscriptionResultingState({
-      toriiUrl: input.toriiUrl,
-      subscriptionId,
-      networkPrefix: writeConnection.networkPrefix,
-      expected: draft.details.resulting_subscription,
-      plan: freshCurrent.plan,
-    });
-    const receipt = buildSubscriptionMutationReceipt(
-      draft,
-      submission,
-      confirmation,
-    );
-    rememberSubscriptionReconciliation({
-      scopeKey: mutationScopeKey,
-      toriiUrl: input.toriiUrl,
-      chainId: writeConnection.chainId,
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId,
-      draft,
-      plan: freshCurrent.plan,
-      receipt,
-    });
-    return receipt;
-  } finally {
-    if (mutationScopeKey) {
-      inFlightSubscriptionMutations.delete(mutationScopeKey);
-    }
-  }
+        signingAlgorithm: DEFAULT_SIGNING_ALGORITHM,
+        label: `${operationLabel} draft`,
+      });
+      const draft = decodeSubscriptionActionMutationDraft(
+        response.payload,
+        {
+          authority: accountId,
+          subscriptionId,
+          action: draftAction,
+          currentSubscription: current.subscription,
+          currentPlan: current.plan,
+          chargeAtMs,
+          resolvedChargeWindow:
+            chargeAtMs === undefined &&
+            (draftAction === "resume" || draftAction === "charge_now")
+              ? {
+                  requestStartedAtMs: response.requestStartedAtMs,
+                  responseReceivedAtMs: response.responseReceivedAtMs,
+                  clockSkewMs: SUBSCRIPTION_RESOLVED_TIME_CLOCK_SKEW_MS,
+                }
+              : undefined,
+          cancelMode,
+          networkPrefix: writeConnection.networkPrefix,
+        },
+        (instruction) =>
+          decodeDraftInstruction(instruction, writeConnection.networkPrefix),
+        (encodedAction) =>
+          inspectSubscriptionTriggerAction(
+            encodedAction,
+            writeConnection.networkPrefix,
+          ),
+      );
+      const freshCurrent = await getSubscriptionFromTorii({
+        toriiUrl,
+        subscriptionId,
+      });
+      if (
+        !subscriptionStateSnapshotsMatch(
+          current.subscription,
+          freshCurrent.subscription,
+          writeConnection.networkPrefix,
+        )
+      ) {
+        throw new Error(
+          "The live subscription state changed while its authenticated action draft was being reviewed.",
+        );
+      }
+      const planUnchanged =
+        current.plan === null || freshCurrent.plan === null
+          ? current.plan === freshCurrent.plan
+          : subscriptionPlanSnapshotsMatch(
+              current.plan,
+              freshCurrent.plan,
+              writeConnection.networkPrefix,
+            );
+      if (!planUnchanged) {
+        throw new Error(
+          "The live subscription plan changed while its authenticated action draft was being reviewed.",
+        );
+      }
+      return { draft, plan: freshCurrent.plan };
+    },
+  });
 };
 
 const reconcileSubscriptionMutationOnTorii = async (
   input: SubscriptionReconcileInput,
 ): Promise<SubscriptionActionResponseView> => {
-  const writeConnection = await assertWriteConnectionMatchesEndpoint({
-    toriiUrl: input.toriiUrl,
-    chainId: input.chainId,
-    networkId: input.networkId,
-    networkPrefix: input.networkPrefix,
-    accountId: input.accountId,
-    feature: "subscriptionWrites",
-  });
-  const accountId = normalizeCanonicalAccountIdLiteral(
-    input.accountId,
-    "accountId",
-    writeConnection.networkPrefix,
-  );
-  const subscriptionId = normalizeFirstReleaseSubscriptionId(
-    input.subscriptionId,
-  );
+  const { toriiUrl, subscriptionId, networkPrefix, scopeKey } =
+    await verifySubscriptionScope(input);
   const action = normalizeSubscriptionMutationAction(input.action);
   const transactionHash = trimString(input.transactionHash);
   if (!/^[0-9a-f]{64}$/u.test(transactionHash)) {
@@ -3287,56 +2373,28 @@ const reconcileSubscriptionMutationOnTorii = async (
       "Subscription reconciliation transaction hash must be canonical lowercase 32-byte hex.",
     );
   }
-  const scopeKey = subscriptionMutationScopeKey({
-    toriiUrl: input.toriiUrl,
-    chainId: writeConnection.chainId,
-    networkId: writeConnection.networkId,
-    networkPrefix: writeConnection.networkPrefix,
-    accountId,
-    subscriptionId,
-  });
-  const pending = pendingSubscriptionReconciliations.get(scopeKey);
-  if (
-    !pending ||
-    pending.action !== action ||
-    pending.transactionHash !== transactionHash
-  ) {
-    throw new Error(
-      "No pending subscription reconciliation matches this endpoint, wallet, action, subscription, and finalized transaction.",
-    );
-  }
-
-  const record = await getSubscriptionFromTorii({
-    toriiUrl: input.toriiUrl,
-    subscriptionId,
-  });
-  const confirmation = classifySubscriptionStateConfirmation({
-    actual: record.subscription,
-    expected: pending.expected,
-    plan: pending.plan,
-    invoice: record.invoice,
-    subscriptionId,
-    networkPrefix: writeConnection.networkPrefix,
-  });
-  if (confirmation === null) {
-    return {
-      ...pending.receipt,
-      state_status: "indexing",
-      reconciliation_message:
-        "The transaction remains proven in a finalized block, but the live subscription projection does not yet match its exact reviewed result or an invoice-proven successor. Do not resubmit; refresh again to reconcile it.",
-    };
-  }
-
-  const reconciled: SubscriptionActionResponseView = {
-    ...pending.receipt,
-    state_status: confirmation === "exact" ? "confirmed" : "advanced",
-  };
-  delete reconciled.reconciliation_message;
-  pendingSubscriptionReconciliations.delete(scopeKey);
-  return reconciled;
+  return subscriptionMutations.reconcile(
+    scopeKey,
+    action,
+    transactionHash,
+    async ({ expected, plan }) => {
+      const record = await getSubscriptionFromTorii({
+        toriiUrl,
+        subscriptionId,
+      });
+      return classifySubscriptionStateConfirmation({
+        actual: record.subscription,
+        expected,
+        plan,
+        invoice: record.invoice,
+        subscriptionId,
+        networkPrefix,
+      });
+    },
+  );
 };
 
-const getParametersFromTorii = (input: ToriiConfig) =>
+const getParametersFromTorii: IrohaBridge["getParameters"] = (input) =>
   fetchJson(
     buildNexusEndpoint(input.toriiUrl, "/v1/parameters"),
     "Network parameters",
@@ -3621,7 +2679,7 @@ const getSoraCloudHfLeaseStatusFromTorii = async (
 
 const joinSoraCloudHfLeaseOnTorii = async (
   input: SoraCloudHfLeaseJoinInput,
-): Promise<TransactionSubmissionResultView> => {
+): Promise<TransactionSubmissionResult> => {
   assertExactSoraCloudInputKeys(
     input,
     [
@@ -3752,30 +2810,15 @@ const joinSoraCloudHfLeaseOnTorii = async (
     ),
     { payload: draft.payload, signer, signature },
   );
-  const transaction = await quoteAndSignInstructionTransaction({
+  return quoteAndSubmitInstructions({
     toriiUrl: input.toriiUrl,
     networkId: writeConnection.networkId,
     authority: context.accountId,
     networkPrefix: writeConnection.networkPrefix,
     instructions: [instruction],
-    metadata: {},
     privateKey,
-    privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-      material.signingAlgorithm,
-    ),
+    signingAlgorithm: material.signingAlgorithm,
   });
-  const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-    input.toriiUrl,
-    transaction.signedTransaction,
-    {
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId: context.accountId,
-      privateKey,
-      signingAlgorithm: material.signingAlgorithm,
-    },
-  );
-  return transactionSubmissionResult(submission);
 };
 
 const rejectUnsupportedSoraCloudHfLeaseMutation = (
@@ -3795,7 +2838,7 @@ const rejectUnsupportedSoraCloudHfLeaseMutation = (
 
 const leaveSoraCloudHfLeaseOnTorii = async (
   input: SoraCloudHfLeaseLeaveInput,
-): Promise<TransactionSubmissionResultView> =>
+): Promise<TransactionSubmissionResult> =>
   rejectUnsupportedSoraCloudHfLeaseMutation(input, "leave", [
     "toriiUrl",
     "chainId",
@@ -3811,8 +2854,8 @@ const leaveSoraCloudHfLeaseOnTorii = async (
   ]);
 
 const renewSoraCloudHfLeaseOnTorii = async (
-  input: SoraCloudHfLeaseRenewInput,
-): Promise<TransactionSubmissionResultView> =>
+  input: SoraCloudHfLeaseJoinInput,
+): Promise<TransactionSubmissionResult> =>
   rejectUnsupportedSoraCloudHfLeaseMutation(input, "renew", [
     "toriiUrl",
     "chainId",
@@ -3942,11 +2985,9 @@ const fetchCommittedTransactionFee = async (
   }
 };
 
-const transactionSubmissionResult = (submission: {
-  hash: string;
-  fee?: TransactionFeeView | null;
-  finality: TransactionFinalityProof;
-}): TransactionSubmissionResultView => ({
+const transactionSubmissionResult = (
+  submission: TransactionSubmissionResult,
+): TransactionSubmissionResult => ({
   hash: submission.hash,
   ...(submission.fee ? { fee: submission.fee } : {}),
   finality: submission.finality,
@@ -4053,49 +3094,55 @@ const submitSignedTransactionAsVersioned = async (
   };
 };
 
-const quoteAndSignInstructionTransaction = async (input: {
+const quoteAndSubmitInstructions = async (input: {
   toriiUrl: string;
   networkId: string;
-  authority: string;
   networkPrefix: number;
+  authority: string;
   instructions: object[];
   privateKey: Buffer;
-  privateKeyAlgorithm: string;
+  signingAlgorithm: string;
   metadata?: Record<string, unknown>;
-  creationTimeMs?: number;
-  ttlMs?: number;
-  nonce?: number;
-}) => {
+}): Promise<TransactionSubmissionResult> => {
+  const { toriiUrl, networkId, networkPrefix, authority, privateKey } = input;
+  const privateKeyAlgorithm = normalizeBridgeSigningAlgorithm(
+    input.signingAlgorithm,
+  );
   const request = buildCanonicalInstructionFeeQuoteRequest({
-    networkId: input.networkId,
-    authority: input.authority,
-    networkPrefix: input.networkPrefix,
+    networkId,
+    networkPrefix,
+    authority,
     instructions: input.instructions,
-    privateKey: input.privateKey,
-    privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-      input.privateKeyAlgorithm,
-    ),
-    metadata: input.metadata,
-    creationTimeMs: input.creationTimeMs,
-    ttlMs: input.ttlMs,
-    nonce: input.nonce,
+    metadata: input.metadata ?? {},
+    privateKey,
+    privateKeyAlgorithm,
   });
-  const quote = await getClient(input.toriiUrl, undefined, {
-    networkId: input.networkId,
-    networkPrefix: input.networkPrefix,
+  const quote = await getClient(toriiUrl, undefined, {
+    networkId,
+    networkPrefix,
   }).quoteFees(request.payload, {
     canonicalAuth: request.canonicalAuth,
     authorityWitness: request.authorityWitness,
   });
-  return signQuotedTransactionPayload({
+  const tx = signQuotedTransactionPayload({
     payload: request.payload,
     quotedFeePayment: quote.intent,
-    networkId: NetworkId.parse(input.networkId),
-    privateKey: input.privateKey,
-    privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-      input.privateKeyAlgorithm,
-    ),
+    networkId: NetworkId.parse(networkId),
+    privateKey,
+    privateKeyAlgorithm,
   });
+  const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
+    toriiUrl,
+    tx.signedTransaction,
+    {
+      networkId,
+      networkPrefix,
+      accountId: authority,
+      privateKey,
+      signingAlgorithm: privateKeyAlgorithm,
+    },
+  );
+  return transactionSubmissionResult(submission);
 };
 
 const withAssetTransferSigningMaterial = async <T>(
@@ -4328,38 +3375,20 @@ const submitInstructionTransaction = async (input: {
     signingMaterial.privateKeyHex,
     "privateKeyHex",
   );
-  const tx = await quoteAndSignInstructionTransaction({
+  return quoteAndSubmitInstructions({
     toriiUrl: input.toriiUrl,
     networkId: writeConnection.networkId,
     authority: wireInput.authority,
     networkPrefix: writeConnection.networkPrefix,
     instructions: [wireInput.instruction],
-    metadata: {},
     privateKey,
-    privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-      signingMaterial.signingAlgorithm,
-    ),
+    signingAlgorithm: signingMaterial.signingAlgorithm,
   });
-  const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-    input.toriiUrl,
-    tx.signedTransaction,
-    {
-      networkId: writeConnection.networkId,
-      networkPrefix: writeConnection.networkPrefix,
-      accountId: wireInput.authority,
-      privateKey,
-      signingAlgorithm: signingMaterial.signingAlgorithm,
-    },
-  );
-  return transactionSubmissionResult(submission);
 };
 
-const fetchGovernanceCapabilities = async (input: {
-  toriiUrl: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-}): Promise<GovernanceCapabilitiesV1> => {
+const fetchGovernanceCapabilities = async (
+  input: AuthenticatedAccountReadInput,
+): Promise<GovernanceCapabilitiesV1> => {
   await requireTrustedReadIdentity(input);
   const accountId = normalizeCanonicalAccountIdLiteral(
     input.accountId,
@@ -4384,7 +3413,7 @@ const fetchGovernanceCapabilities = async (input: {
 
 const fetchAccountAssetsList = async (
   input: AccountAssetsInput,
-): Promise<AssetsResponse> => {
+): Promise<AccountAssetsResponse> => {
   const { accountId, client, canonicalAuth } =
     await resolveAuthenticatedAccountRead(input);
   try {
@@ -4412,8 +3441,8 @@ const fetchAccountAssetsList = async (
 };
 
 const fetchAccountTransactionList = async (
-  input: AccountTransactionsInput,
-): Promise<TransactionsResponse> => {
+  input: AccountPageInput,
+): Promise<AccountTransactionsResponse> => {
   const { accountId, client, canonicalAuth } =
     await resolveAuthenticatedAccountRead(input);
   try {
@@ -4590,9 +3619,7 @@ const api: IrohaBridge = {
   confirmEndpointIdentity(toriiUrl, networkId) {
     return ipcRenderer.invoke("network-identity:confirm", toriiUrl, networkId);
   },
-  async inspectEndpoint(config) {
-    return inspectEndpointWithCanonicalIdentity(config);
-  },
+  inspectEndpoint: inspectEndpointWithCanonicalIdentity,
   async getSccpSnapshot(input) {
     const client = new ToriiClient(normalizeBaseUrl(input.toriiUrl), {
       fetchImpl: (url, init) =>
@@ -4639,15 +3666,9 @@ const api: IrohaBridge = {
       material.privateKey.fill(0);
     }
   },
-  generateKaigiSignalKeyPair() {
-    return generateKaigiX25519KeyPair();
-  },
-  async isSecureVaultAvailable() {
-    return await isSecureVaultAvailable();
-  },
-  async storeKaigiHostSessionSecret(input) {
-    await storeKaigiHostSessionSecretInVault(input);
-  },
+  generateKaigiSignalKeyPair: generateKaigiX25519KeyPair,
+  isSecureVaultAvailable,
+  storeKaigiHostSessionSecret: storeKaigiHostSessionSecretInVault,
   async getKaigiHostSessionSecret({ secretId }) {
     return await getKaigiHostSessionSecretFromVault(secretId);
   },
@@ -4683,9 +3704,7 @@ const api: IrohaBridge = {
       networkPrefix,
     );
   },
-  async resolveAccountAlias(input) {
-    return resolveAccountAliasSelector(input);
-  },
+  resolveAccountAlias: resolveAccountAliasSelector,
   async registerAccount(input) {
     assertNoRendererWalletSigningFields(input, "Account registration");
     const writeConnection = await assertWriteConnectionMatchesEndpoint({
@@ -4713,7 +3732,7 @@ const api: IrohaBridge = {
       authoritySigningMaterial.privateKeyHex,
       "authorityPrivateKeyHex",
     );
-    const tx = await quoteAndSignInstructionTransaction({
+    return quoteAndSubmitInstructions({
       toriiUrl: input.toriiUrl,
       networkId: writeConnection.networkId,
       networkPrefix: writeConnection.networkPrefix,
@@ -4728,24 +3747,9 @@ const api: IrohaBridge = {
           metadata: input.metadata ?? {},
         }),
       ],
-      metadata: {},
       privateKey: authorityPrivateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        authoritySigningMaterial.signingAlgorithm,
-      ),
+      signingAlgorithm: authoritySigningMaterial.signingAlgorithm,
     });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      input.toriiUrl,
-      tx.signedTransaction,
-      {
-        networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
-        accountId: authorityAccountId,
-        privateKey: authorityPrivateKey,
-        signingAlgorithm: authoritySigningMaterial.signingAlgorithm,
-      },
-    );
-    return transactionSubmissionResult(submission);
   },
   async getPendingAssetTransfer(context) {
     return assetTransferReviews.getPending(context);
@@ -4810,15 +3814,9 @@ const api: IrohaBridge = {
       canonicalAuth.privateKey.fill(0);
     }
   },
-  fetchAccountAssets(input) {
-    return fetchAccountAssetsList(input);
-  },
-  fetchAccountTransactions(input) {
-    return fetchAccountTransactionList(input);
-  },
-  getGovernanceCapabilities(input) {
-    return fetchGovernanceCapabilities(input);
-  },
+  fetchAccountAssets: fetchAccountAssetsList,
+  fetchAccountTransactions: fetchAccountTransactionList,
+  getGovernanceCapabilities: fetchGovernanceCapabilities,
   async getExplorerMetrics(input) {
     const { networkId, networkPrefix, canonicalAuth } =
       await resolveAuthenticatedAccountRead(input);
@@ -5123,7 +4121,7 @@ const api: IrohaBridge = {
       signingMaterial.privateKeyHex,
       "privateKeyHex",
     );
-    const tx = await quoteAndSignInstructionTransaction({
+    return quoteAndSubmitInstructions({
       toriiUrl,
       networkId: writeConnection.networkId,
       networkPrefix: writeConnection.networkPrefix,
@@ -5141,24 +4139,9 @@ const api: IrohaBridge = {
           metadata: callMetadata,
         }),
       ],
-      metadata: {},
       privateKey: signingPrivateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        signingMaterial.signingAlgorithm,
-      ),
+      signingAlgorithm: signingMaterial.signingAlgorithm,
     });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      toriiUrl,
-      tx.signedTransaction,
-      {
-        networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
-        accountId: authority,
-        privateKey: signingPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      },
-    );
-    return transactionSubmissionResult(submission);
   },
   async getKaigiCall({ toriiUrl, callId, inviteSecretBase64Url }) {
     return fetchKaigiMeetingView({
@@ -5269,7 +4252,7 @@ const api: IrohaBridge = {
         ),
       } satisfies KaigiChainSignalMetadata,
     };
-    const tx = await quoteAndSignInstructionTransaction({
+    return quoteAndSubmitInstructions({
       toriiUrl,
       networkId: writeConnection.networkId,
       networkPrefix: writeConnection.networkPrefix,
@@ -5282,22 +4265,8 @@ const api: IrohaBridge = {
       ],
       metadata,
       privateKey: signingPrivateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        signingMaterial.signingAlgorithm,
-      ),
+      signingAlgorithm: signingMaterial.signingAlgorithm,
     });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      toriiUrl,
-      tx.signedTransaction,
-      {
-        networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
-        accountId: authority,
-        privateKey: signingPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      },
-    );
-    return transactionSubmissionResult(submission);
   },
   async pollKaigiMeetingSignals({
     toriiUrl,
@@ -5502,7 +4471,7 @@ const api: IrohaBridge = {
       signingMaterial.privateKeyHex,
       "privateKeyHex",
     );
-    const tx = await quoteAndSignInstructionTransaction({
+    return quoteAndSubmitInstructions({
       toriiUrl,
       networkId: writeConnection.networkId,
       networkPrefix: writeConnection.networkPrefix,
@@ -5513,24 +4482,9 @@ const api: IrohaBridge = {
           endedAtMs: resolvedEndedAtMs,
         }),
       ],
-      metadata: {},
       privateKey: signingPrivateKey,
-      privateKeyAlgorithm: normalizeBridgeSigningAlgorithm(
-        signingMaterial.signingAlgorithm,
-      ),
+      signingAlgorithm: signingMaterial.signingAlgorithm,
     });
-    const submission = await submitSignedTransactionAndWaitForFinalizedBlock(
-      toriiUrl,
-      tx.signedTransaction,
-      {
-        networkId: writeConnection.networkId,
-        networkPrefix: writeConnection.networkPrefix,
-        accountId: authority,
-        privateKey: signingPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      },
-    );
-    return transactionSubmissionResult(submission);
   },
 
   async getNexusLifecycle(config) {
@@ -5588,18 +4542,10 @@ const api: IrohaBridge = {
     const payload = await fetchJson(endpoint, "Public lane rewards");
     return normalizePublicLaneRewardsPayload(payload);
   },
-  listSubscriptionPlans(input) {
-    return listSubscriptionPlansFromTorii(input);
-  },
-  listSubscriptions(input) {
-    return listSubscriptionsFromTorii(input);
-  },
-  getSubscription(input) {
-    return getSubscriptionFromTorii(input);
-  },
-  createSubscription(input) {
-    return createSubscriptionOnTorii(input);
-  },
+  listSubscriptionPlans: listSubscriptionPlansFromTorii,
+  listSubscriptions: listSubscriptionsFromTorii,
+  getSubscription: getSubscriptionFromTorii,
+  createSubscription: createSubscriptionOnTorii,
   pauseSubscription(input) {
     return postSubscriptionActionToTorii(input, "pause", "Pause subscription");
   },
@@ -5627,24 +4573,12 @@ const api: IrohaBridge = {
       "Charge subscription",
     );
   },
-  reconcileSubscriptionMutation(input) {
-    return reconcileSubscriptionMutationOnTorii(input);
-  },
-  getSoraCloudHfLeaseStatus(input) {
-    return getSoraCloudHfLeaseStatusFromTorii(input);
-  },
-  joinSoraCloudHfLease(input) {
-    return joinSoraCloudHfLeaseOnTorii(input);
-  },
-  leaveSoraCloudHfLease(input) {
-    return leaveSoraCloudHfLeaseOnTorii(input);
-  },
-  renewSoraCloudHfLease(input) {
-    return renewSoraCloudHfLeaseOnTorii(input);
-  },
-  getParameters({ toriiUrl }) {
-    return getParametersFromTorii({ toriiUrl });
-  },
+  reconcileSubscriptionMutation: reconcileSubscriptionMutationOnTorii,
+  getSoraCloudHfLeaseStatus: getSoraCloudHfLeaseStatusFromTorii,
+  joinSoraCloudHfLease: joinSoraCloudHfLeaseOnTorii,
+  leaveSoraCloudHfLease: leaveSoraCloudHfLeaseOnTorii,
+  renewSoraCloudHfLease: renewSoraCloudHfLeaseOnTorii,
+  getParameters: getParametersFromTorii,
   bondPublicLaneStake({
     toriiUrl,
     chainId,

@@ -20,10 +20,36 @@ import type {
 import type {
   Page,
   ToriiAccountAssetRow,
+  ToriiExplorerAccountQrSnapshot,
+  ToriiExplorerMetricsSnapshot,
+  ToriiHealthStatus,
   ToriiTransactionRow,
 } from "@iroha/iroha-js";
 
-export type ToriiHealth = ({ status: string } & Record<string, unknown>) | null;
+export type ToriiHealth = ToriiHealthStatus | null;
+
+export interface WalletSigningContext {
+  toriiUrl: string;
+  networkId: string;
+  networkPrefix: number;
+}
+
+export interface AuthenticatedAccountReadInput extends WalletSigningContext {
+  accountId: string;
+}
+
+export interface WalletAccountContext extends AuthenticatedAccountReadInput {
+  chainId: string;
+}
+
+export interface AccountPageInput extends AuthenticatedAccountReadInput {
+  limit?: number;
+  cursor?: string;
+}
+
+export interface AccountAssetsInput extends AccountPageInput {
+  assetDefinitionId?: string;
+}
 
 export interface AccountAddressView {
   accountId: string;
@@ -49,19 +75,7 @@ export type AccountAssetsResponse = Page<AccountAssetItem>;
 export type AccountTransactionItem = ToriiTransactionRow;
 export type AccountTransactionsResponse = Page<AccountTransactionItem>;
 
-export interface ExplorerMetricsResponse {
-  peers: number;
-  domains: number;
-  accounts: number;
-  assets: number;
-  transactionsAccepted: number;
-  transactionsRejected: number;
-  blockHeight: number;
-  blockCreatedAt: string | null;
-  finalizedBlockHeight: number;
-  averageCommitTimeMs: number | null;
-  averageBlockTimeMs: number | null;
-}
+export type ExplorerMetricsResponse = ToriiExplorerMetricsSnapshot;
 
 export interface ExplorerEconometricsTopHolder {
   accountId: string;
@@ -167,15 +181,7 @@ export interface NetworkStatsResponse {
   partial: boolean;
 }
 
-export interface ExplorerAccountQrResponse {
-  canonicalId: string;
-  literal: string;
-  networkPrefix: number;
-  errorCorrection: string;
-  modules: number;
-  qrVersion: number;
-  svg: string;
-}
+export type ExplorerAccountQrResponse = ToriiExplorerAccountQrSnapshot;
 
 export type VpnExitClass = "standard" | "low-latency" | "high-security";
 export type VpnReceiptSource = "torii" | "relay" | "wsv";
@@ -318,13 +324,8 @@ export interface TransactionSubmissionResult {
   fee?: TransactionFeeView | null;
 }
 
-export interface IrohaConnectWalletContext {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-}
+/** The session's endpoint-derived NetworkId is pinned and reverified before signing. */
+export type IrohaConnectWalletContext = WalletAccountContext;
 
 export interface IrohaConnectPermissions {
   methods: string[];
@@ -387,6 +388,7 @@ export interface KaigiMeetingView {
   endedAtMs?: number;
   privacyMode: KaigiMeetingPrivacy;
   peerIdentityReveal: KaigiPeerIdentityReveal;
+  rosterRootHex: string;
   offerDescription: KaigiOfferDescription;
 }
 
@@ -531,6 +533,40 @@ export interface PublicLaneRewardsResponseView {
   items: PublicLanePendingRewardView[];
 }
 
+export interface SubscriptionPageInput {
+  toriiUrl: string;
+  provider?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SubscriptionListInput extends SubscriptionPageInput {
+  ownedBy?: string;
+  status?: SubscriptionStatusView;
+}
+
+export interface SubscriptionMutationInput extends WalletAccountContext {
+  subscriptionId: string;
+}
+
+export interface SubscriptionCreateInput extends SubscriptionMutationInput {
+  planId: string;
+  firstChargeMs?: number;
+}
+
+export interface SubscriptionChargeInput extends SubscriptionMutationInput {
+  chargeAtMs?: number;
+}
+
+export interface SubscriptionCancelInput extends SubscriptionMutationInput {
+  cancelMode: "immediate" | "period_end";
+}
+
+export interface SubscriptionReconcileInput extends SubscriptionMutationInput {
+  action: SubscriptionMutationActionView;
+  transactionHash: string;
+}
+
 export type SubscriptionStatusView =
   | "active"
   | "paused"
@@ -580,6 +616,29 @@ export interface SubscriptionActionResponseView {
   billing_trigger_id?: string;
   usage_trigger_id?: string | null;
   first_charge_ms?: number;
+}
+
+export interface SoraCloudHfLeaseStatusInput
+  extends AuthenticatedAccountReadInput {
+  repoId: string;
+  revision: string;
+  storageClass: SoraCloudStorageClassView;
+  leaseTermMs: number;
+}
+
+export interface SoraCloudHfLeaseJoinInput extends SoraCloudHfLeaseStatusInput {
+  chainId: string;
+  serviceName: string;
+  apartmentName: string | null;
+  leaseAssetDefinitionId: string;
+  baseFee: string;
+}
+
+export interface SoraCloudHfLeaseLeaveInput
+  extends SoraCloudHfLeaseStatusInput {
+  chainId: string;
+  serviceName: string | null;
+  apartmentName: string | null;
 }
 
 export type SoraCloudStorageClassView = "hot" | "warm" | "cold";
@@ -705,12 +764,6 @@ export interface GovernanceCapabilitiesV1 {
   supportedRoutes: ReadonlyArray<string>;
 }
 
-export interface WalletSigningContext {
-  toriiUrl: string;
-  networkId: string;
-  networkPrefix: number;
-}
-
 export interface SigningAlgorithmOption {
   id: string;
   label: string;
@@ -763,23 +816,16 @@ export interface IrohaBridge
     accountId: string;
     networkPrefix: number;
   }): string;
-  resolveAccountAlias(input: {
-    toriiUrl: string;
-    alias: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-  }): Promise<AccountAliasResolutionResponse>;
-  registerAccount(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    domainId: string;
-    metadata?: Record<string, unknown>;
-    authorityAccountId: string;
-  }): Promise<TransactionSubmissionResult>;
+  resolveAccountAlias(
+    input: AuthenticatedAccountReadInput & { alias: string },
+  ): Promise<AccountAliasResolutionResponse>;
+  registerAccount(
+    input: WalletAccountContext & {
+      domainId: string;
+      metadata?: Record<string, unknown>;
+      authorityAccountId: string;
+    },
+  ): Promise<TransactionSubmissionResult>;
   getPendingAssetTransfer(
     context: AssetTransferContext,
   ): Promise<PendingAssetTransfer | null>;
@@ -826,42 +872,19 @@ export interface IrohaBridge
   closeIrohaConnectSession(input: { sessionToken: string }): void;
   /** Take the pending `iroha://connect?...` link opened from another app. */
   takePendingIrohaConnectDeepLink(): Promise<string | null>;
-  fetchAccountAssets(input: {
-    toriiUrl: string;
-    networkId: string;
-    accountId: string;
-    networkPrefix: number;
-    assetDefinitionId?: string;
-    limit?: number;
-    cursor?: string;
-  }): Promise<AccountAssetsResponse>;
-  fetchAccountTransactions(input: {
-    toriiUrl: string;
-    networkId: string;
-    accountId: string;
-    networkPrefix: number;
-    limit?: number;
-    cursor?: string;
-  }): Promise<AccountTransactionsResponse>;
-  getGovernanceCapabilities(input: {
-    toriiUrl: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-  }): Promise<GovernanceCapabilitiesV1>;
-  getExplorerMetrics(input: {
-    toriiUrl: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-  }): Promise<ExplorerMetricsResponse | null>;
-  getNetworkStats(input: {
-    toriiUrl: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    assetDefinitionId: string;
-  }): Promise<NetworkStatsResponse>;
+  fetchAccountAssets(input: AccountAssetsInput): Promise<AccountAssetsResponse>;
+  fetchAccountTransactions(
+    input: AccountPageInput,
+  ): Promise<AccountTransactionsResponse>;
+  getGovernanceCapabilities(
+    input: AuthenticatedAccountReadInput,
+  ): Promise<GovernanceCapabilitiesV1>;
+  getExplorerMetrics(
+    input: AuthenticatedAccountReadInput,
+  ): Promise<ExplorerMetricsResponse | null>;
+  getNetworkStats(
+    input: AuthenticatedAccountReadInput & { assetDefinitionId: string },
+  ): Promise<NetworkStatsResponse>;
   getExplorerAccountQr(input: {
     toriiUrl: string;
     accountId: string;
@@ -869,75 +892,60 @@ export interface IrohaBridge
   getVpnAvailability(input: { toriiUrl: string }): Promise<VpnAvailability>;
   getVpnProfile(input: { toriiUrl: string }): Promise<VpnProfile | null>;
   getVpnStatus(input?: Partial<VpnAuthContext>): Promise<VpnStatus>;
-  connectVpn(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    accountId: string;
-    networkPrefix: number;
-    exitClass: VpnExitClass;
-  }): Promise<VpnStatus>;
-  disconnectVpn(input?: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    accountId: string;
-    networkPrefix: number;
-  }): Promise<VpnStatus>;
+  connectVpn(
+    input: WalletAccountContext & { exitClass: VpnExitClass },
+  ): Promise<VpnStatus>;
+  disconnectVpn(input?: WalletAccountContext): Promise<VpnStatus>;
   repairVpn(): Promise<VpnStatus>;
   listVpnReceipts(input?: Partial<VpnAuthContext>): Promise<VpnReceipt[]>;
-  createKaigiMeeting(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    hostAccountId: string;
-    callId: string;
-    title?: string;
-    scheduledStartMs: number;
-    meetingCode: string;
-    inviteSecretBase64Url: string;
-    hostDisplayName: string;
-    hostParticipantId: string;
-    hostKaigiPublicKeyBase64Url: string;
-    offerDescription: KaigiOfferDescription;
-  }): Promise<TransactionSubmissionResult>;
+  createKaigiMeeting(
+    input: WalletSigningContext & {
+      chainId: string;
+      hostAccountId: string;
+      callId: string;
+      title?: string;
+      scheduledStartMs: number;
+      meetingCode: string;
+      inviteSecretBase64Url: string;
+      hostDisplayName: string;
+      hostParticipantId: string;
+      hostKaigiPublicKeyBase64Url: string;
+      offerDescription: KaigiOfferDescription;
+    },
+  ): Promise<TransactionSubmissionResult>;
   getKaigiCall(input: {
     toriiUrl: string;
     callId: string;
     inviteSecretBase64Url: string;
   }): Promise<KaigiMeetingView>;
-  joinKaigiMeeting(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    participantAccountId: string;
-    callId: string;
-    inviteSecretBase64Url: string;
-    participantId: string;
-    participantName: string;
-    answerDescription: KaigiAnswerDescription;
-  }): Promise<TransactionSubmissionResult>;
-  pollKaigiMeetingSignals(input: {
-    toriiUrl: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    callId: string;
-    hostKaigiKeys: KaigiSignalKeyPair;
-    limit?: number;
-    cursor?: string;
-  }): Promise<KaigiMeetingSignalsPage>;
-  endKaigiMeeting(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    hostAccountId: string;
-    callId: string;
-    endedAtMs?: number;
-  }): Promise<TransactionSubmissionResult>;
+  joinKaigiMeeting(
+    input: WalletSigningContext & {
+      chainId: string;
+      participantAccountId: string;
+      callId: string;
+      inviteSecretBase64Url: string;
+      participantId: string;
+      participantName: string;
+      answerDescription: KaigiAnswerDescription;
+    },
+  ): Promise<TransactionSubmissionResult>;
+  pollKaigiMeetingSignals(
+    input: AuthenticatedAccountReadInput & {
+      callId: string;
+      hostKaigiKeys: KaigiSignalKeyPair;
+      afterTimestampMs?: number;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<KaigiMeetingSignalsPage>;
+  endKaigiMeeting(
+    input: WalletSigningContext & {
+      chainId: string;
+      hostAccountId: string;
+      callId: string;
+      endedAtMs?: number;
+    },
+  ): Promise<TransactionSubmissionResult>;
   getNexusLifecycle(config: { toriiUrl: string }): Promise<NexusLifecycleView>;
   getNexusPublicLaneValidators(input: {
     toriiUrl: string;
@@ -955,140 +963,49 @@ export interface IrohaBridge
     assetHoldingId?: string;
     uptoEpoch?: number;
   }): Promise<PublicLaneRewardsResponseView>;
-  listSubscriptionPlans(input: {
-    toriiUrl: string;
-    provider?: string;
-    limit?: number;
-    offset?: number;
-  }): Promise<SubscriptionPlanListResponseView>;
-  listSubscriptions(input: {
-    toriiUrl: string;
-    ownedBy?: string;
-    provider?: string;
-    status?: SubscriptionStatusView;
-    limit?: number;
-    offset?: number;
-  }): Promise<SubscriptionListResponseView>;
+  listSubscriptionPlans(
+    input: SubscriptionPageInput,
+  ): Promise<SubscriptionPlanListResponseView>;
+  listSubscriptions(
+    input: SubscriptionListInput,
+  ): Promise<SubscriptionListResponseView>;
   getSubscription(input: {
     toriiUrl: string;
     subscriptionId: string;
   }): Promise<SubscriptionListItemView>;
-  createSubscription(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-    planId: string;
-    firstChargeMs?: number;
-  }): Promise<SubscriptionActionResponseView>;
-  pauseSubscription(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-  }): Promise<SubscriptionActionResponseView>;
-  resumeSubscription(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-    chargeAtMs?: number;
-  }): Promise<SubscriptionActionResponseView>;
-  cancelSubscription(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-    cancelMode: "immediate" | "period_end";
-  }): Promise<SubscriptionActionResponseView>;
-  keepSubscription(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-  }): Promise<SubscriptionActionResponseView>;
-  chargeSubscriptionNow(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-    chargeAtMs?: number;
-  }): Promise<SubscriptionActionResponseView>;
-  reconcileSubscriptionMutation(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    subscriptionId: string;
-    action: SubscriptionMutationActionView;
-    transactionHash: string;
-  }): Promise<SubscriptionActionResponseView>;
-  getSoraCloudHfLeaseStatus(input: {
-    toriiUrl: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    repoId: string;
-    revision: string;
-    storageClass: SoraCloudStorageClassView;
-    leaseTermMs: number;
-  }): Promise<SoraCloudHfLeaseStatusResponseView>;
-  joinSoraCloudHfLease(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    repoId: string;
-    revision: string;
-    serviceName: string;
-    apartmentName: string | null;
-    storageClass: SoraCloudStorageClassView;
-    leaseTermMs: number;
-    leaseAssetDefinitionId: string;
-    baseFee: string;
-  }): Promise<TransactionSubmissionResult>;
-  leaveSoraCloudHfLease(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    repoId: string;
-    revision: string;
-    storageClass: SoraCloudStorageClassView;
-    leaseTermMs: number;
-    serviceName: string | null;
-    apartmentName: string | null;
-  }): Promise<TransactionSubmissionResult>;
-  renewSoraCloudHfLease(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    accountId: string;
-    repoId: string;
-    revision: string;
-    serviceName: string;
-    apartmentName: string | null;
-    storageClass: SoraCloudStorageClassView;
-    leaseTermMs: number;
-    leaseAssetDefinitionId: string;
-    baseFee: string;
-  }): Promise<TransactionSubmissionResult>;
+  createSubscription(
+    input: SubscriptionCreateInput,
+  ): Promise<SubscriptionActionResponseView>;
+  pauseSubscription(
+    input: SubscriptionMutationInput,
+  ): Promise<SubscriptionActionResponseView>;
+  resumeSubscription(
+    input: SubscriptionChargeInput,
+  ): Promise<SubscriptionActionResponseView>;
+  cancelSubscription(
+    input: SubscriptionCancelInput,
+  ): Promise<SubscriptionActionResponseView>;
+  keepSubscription(
+    input: SubscriptionMutationInput,
+  ): Promise<SubscriptionActionResponseView>;
+  chargeSubscriptionNow(
+    input: SubscriptionChargeInput,
+  ): Promise<SubscriptionActionResponseView>;
+  reconcileSubscriptionMutation(
+    input: SubscriptionReconcileInput,
+  ): Promise<SubscriptionActionResponseView>;
+  getSoraCloudHfLeaseStatus(
+    input: SoraCloudHfLeaseStatusInput,
+  ): Promise<SoraCloudHfLeaseStatusResponseView>;
+  joinSoraCloudHfLease(
+    input: SoraCloudHfLeaseJoinInput,
+  ): Promise<TransactionSubmissionResult>;
+  leaveSoraCloudHfLease(
+    input: SoraCloudHfLeaseLeaveInput,
+  ): Promise<TransactionSubmissionResult>;
+  renewSoraCloudHfLease(
+    input: SoraCloudHfLeaseJoinInput,
+  ): Promise<TransactionSubmissionResult>;
   getParameters(input: { toriiUrl: string }): Promise<Record<string, unknown>>;
   bondPublicLaneStake(input: {
     toriiUrl: string;

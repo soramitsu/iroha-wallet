@@ -13,9 +13,14 @@ import {
 } from "@/services/iroha";
 import type {
   SubscriptionActionResponseView,
+  SubscriptionCancelInput,
+  SubscriptionChargeInput,
+  SubscriptionCreateInput,
   SubscriptionListItemView,
   SubscriptionMutationActionView,
+  SubscriptionMutationInput,
   SubscriptionPlanListItemView,
+  WalletAccountContext,
 } from "@/types/iroha";
 
 export const SUBSCRIPTION_STORAGE_KEY = "iroha-demo:subscriptions";
@@ -43,12 +48,7 @@ type SubscriptionState = {
   reconciliationError: string;
 };
 
-export type SubscriptionDataContext = {
-  toriiUrl: string;
-  accountId: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
+export type SubscriptionDataContext = WalletAccountContext & {
   observedNetworkId: string;
   observedNetworkPrefix: number | null;
   identityStatus: string;
@@ -64,24 +64,14 @@ export type SubscriptionPendingReconciliation = {
   recordedAtMs: number;
 };
 
-type RefreshInput = SubscriptionDataContext;
-
-type SignedSubscriptionInput = RefreshInput & {
-  subscriptionId: string;
-};
-
-type CreateSubscriptionInput = SignedSubscriptionInput & {
-  planId: string;
-  firstChargeMs?: number;
-};
-
-type CancelSubscriptionInput = SignedSubscriptionInput & {
-  cancelMode: "immediate" | "period_end";
-};
-
-type ChargeSubscriptionInput = SignedSubscriptionInput & {
-  chargeAtMs?: number;
-};
+type SignedSubscriptionInput = SubscriptionDataContext &
+  SubscriptionMutationInput;
+type CreateSubscriptionInput = SubscriptionDataContext &
+  SubscriptionCreateInput;
+type CancelSubscriptionInput = SubscriptionDataContext &
+  SubscriptionCancelInput;
+type ChargeSubscriptionInput = SubscriptionDataContext &
+  SubscriptionChargeInput;
 
 const defaultState = (): SubscriptionState => ({
   hydrated: false,
@@ -110,7 +100,7 @@ const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error ?? "Unknown error");
 
 const normalizeSubscriptionContext = (
-  input: RefreshInput,
+  input: SubscriptionDataContext,
 ): SubscriptionDataContext => {
   const toriiUrl = input.toriiUrl.trim();
   if (!toriiUrl) {
@@ -182,8 +172,15 @@ const subscriptionMutationKey = (
     subscriptionId,
   ]);
 
-const pendingReconciliationKey = (pending: SubscriptionPendingReconciliation) =>
+const pendingMutationKey = (pending: SubscriptionPendingReconciliation) =>
   subscriptionMutationKey(pending.context, pending.subscriptionId);
+
+const reconciliationKey = (pending: SubscriptionPendingReconciliation) =>
+  JSON.stringify([
+    pendingMutationKey(pending),
+    pending.action,
+    pending.transactionHash,
+  ]);
 
 const assertSuccessfulSubscriptionResult = (
   result: SubscriptionActionResponseView,
@@ -244,14 +241,19 @@ const assertSuccessfulSubscriptionResult = (
 
 const SUBSCRIPTION_PAGE_SIZE = 100;
 
-const loadAllSubscriptionRecords = async (context: SubscriptionDataContext) => {
-  const items: SubscriptionListItemView[] = [];
+const loadSubscriptionPages = async <Item>(
+  label: string,
+  fetchPage: (params: { limit: number; offset: number }) => Promise<{
+    items: Item[];
+    total: number;
+  }>,
+  idOf: (item: Item) => string,
+) => {
+  const items: Item[] = [];
   const seen = new Set<string>();
   let expectedTotal: number | null = null;
   while (expectedTotal === null || items.length < expectedTotal) {
-    const page = await listSubscriptions({
-      toriiUrl: context.toriiUrl,
-      ownedBy: context.accountId,
+    const page = await fetchPage({
       limit: SUBSCRIPTION_PAGE_SIZE,
       offset: items.length,
     });
@@ -260,70 +262,45 @@ const loadAllSubscriptionRecords = async (context: SubscriptionDataContext) => {
       page.total < 0 ||
       (expectedTotal !== null && page.total !== expectedTotal)
     ) {
-      throw new Error("Subscription pagination returned an invalid total.");
+      throw new Error(`${label} pagination returned an invalid total.`);
     }
     expectedTotal ??= page.total;
     if (page.items.length === 0 && items.length < expectedTotal) {
-      throw new Error(
-        "Subscription pagination ended before its declared total.",
-      );
+      throw new Error(`${label} pagination ended before its declared total.`);
     }
     for (const item of page.items) {
-      if (seen.has(item.subscription_id)) {
-        throw new Error("Subscription pagination returned a duplicate id.");
+      const id = idOf(item);
+      if (seen.has(id)) {
+        throw new Error(`${label} pagination returned a duplicate id.`);
       }
-      seen.add(item.subscription_id);
+      seen.add(id);
       items.push(item);
     }
     if (items.length > expectedTotal) {
-      throw new Error("Subscription pagination exceeded its declared total.");
+      throw new Error(`${label} pagination exceeded its declared total.`);
     }
   }
   return { items, total: expectedTotal };
 };
 
-const loadAllSubscriptionPlans = async (context: SubscriptionDataContext) => {
-  const items: SubscriptionPlanListItemView[] = [];
-  const seen = new Set<string>();
-  let expectedTotal: number | null = null;
-  while (expectedTotal === null || items.length < expectedTotal) {
-    const page = await listSubscriptionPlans({
-      toriiUrl: context.toriiUrl,
-      limit: SUBSCRIPTION_PAGE_SIZE,
-      offset: items.length,
-    });
-    if (
-      !Number.isSafeInteger(page.total) ||
-      page.total < 0 ||
-      (expectedTotal !== null && page.total !== expectedTotal)
-    ) {
-      throw new Error(
-        "Subscription plan pagination returned an invalid total.",
-      );
-    }
-    expectedTotal ??= page.total;
-    if (page.items.length === 0 && items.length < expectedTotal) {
-      throw new Error(
-        "Subscription plan pagination ended before its declared total.",
-      );
-    }
-    for (const item of page.items) {
-      if (seen.has(item.plan_id)) {
-        throw new Error(
-          "Subscription plan pagination returned a duplicate id.",
-        );
-      }
-      seen.add(item.plan_id);
-      items.push(item);
-    }
-    if (items.length > expectedTotal) {
-      throw new Error(
-        "Subscription plan pagination exceeded its declared total.",
-      );
-    }
-  }
-  return { items, total: expectedTotal };
-};
+const loadAllSubscriptionRecords = (context: SubscriptionDataContext) =>
+  loadSubscriptionPages(
+    "Subscription",
+    (page) =>
+      listSubscriptions({
+        toriiUrl: context.toriiUrl,
+        ownedBy: context.accountId,
+        ...page,
+      }),
+    (item) => item.subscription_id,
+  );
+
+const loadAllSubscriptionPlans = (context: SubscriptionDataContext) =>
+  loadSubscriptionPages(
+    "Subscription plan",
+    (page) => listSubscriptionPlans({ toriiUrl: context.toriiUrl, ...page }),
+    (item) => item.plan_id,
+  );
 
 type SubscriptionRecordOwnership = {
   store: object;
@@ -336,11 +313,6 @@ const subscriptionRecordOwnership = new WeakMap<
   SubscriptionRecordOwnership
 >();
 
-const staleSubscriptionRecordError = () =>
-  new Error(
-    "Subscription record does not belong to the active endpoint and account context.",
-  );
-
 export const useSubscriptionStore = defineStore("subscriptions", {
   state: defaultState,
   actions: {
@@ -349,7 +321,7 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       localStorage.removeItem(SUBSCRIPTION_STORAGE_KEY);
       this.hydrated = true;
     },
-    activateContext(input: RefreshInput | null) {
+    activateContext(input: SubscriptionDataContext | null) {
       const context = input ? normalizeSubscriptionContext(input) : null;
       if (contextsMatch(this.activeContext, context)) {
         return;
@@ -371,13 +343,16 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       this.recordsGeneration = null;
       this.reconciliationError = "";
     },
-    isCurrentContext(input: RefreshInput) {
+    isCurrentContext(input: SubscriptionDataContext) {
       return contextsMatch(
         this.activeContext,
         normalizeSubscriptionContext(input),
       );
     },
-    ownsRecord(record: SubscriptionListItemView, input: RefreshInput): boolean {
+    ownsRecord(
+      record: SubscriptionListItemView,
+      input: SubscriptionDataContext,
+    ): boolean {
       if (!this.isCurrentContext(input) || this.recordsGeneration === null) {
         return false;
       }
@@ -391,8 +366,21 @@ export const useSubscriptionStore = defineStore("subscriptions", {
           this.records.some((current) => toRaw(current) === rawRecord),
       );
     },
+    assertOwnedRecord(
+      record: SubscriptionListItemView,
+      input: SignedSubscriptionInput,
+    ) {
+      if (
+        input.subscriptionId !== record.subscription_id ||
+        !this.ownsRecord(record, input)
+      ) {
+        throw new Error(
+          "Subscription record does not belong to the active endpoint and account context.",
+        );
+      }
+    },
     pendingForContext(
-      input: RefreshInput,
+      input: SubscriptionDataContext,
     ): SubscriptionPendingReconciliation[] {
       const context = normalizeSubscriptionContext(input);
       return this.pendingReconciliations.filter((pending) =>
@@ -400,26 +388,19 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       );
     },
     hasPendingForSubscription(
-      input: RefreshInput,
+      input: SubscriptionDataContext,
       subscriptionId: string,
     ): boolean {
       const context = normalizeSubscriptionContext(input);
       const key = subscriptionMutationKey(context, subscriptionId);
       return this.pendingReconciliations.some(
-        (pending) => pendingReconciliationKey(pending) === key,
+        (pending) => pendingMutationKey(pending) === key,
       );
     },
     isReconciling(pending: SubscriptionPendingReconciliation): boolean {
-      return (
-        this.reconcilingKey ===
-        JSON.stringify([
-          pendingReconciliationKey(pending),
-          pending.action,
-          pending.transactionHash,
-        ])
-      );
+      return this.reconcilingKey === reconciliationKey(pending);
     },
-    async refresh(input: RefreshInput) {
+    async refresh(input: SubscriptionDataContext) {
       const context = normalizeSubscriptionContext(input);
       this.activateContext(context);
       const contextGeneration = this.contextGeneration;
@@ -509,7 +490,7 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       );
       if (
         this.pendingReconciliations.some(
-          (pending) => pendingReconciliationKey(pending) === mutationKey,
+          (pending) => pendingMutationKey(pending) === mutationKey,
         )
       ) {
         throw new Error(
@@ -529,8 +510,11 @@ export const useSubscriptionStore = defineStore("subscriptions", {
           input.subscriptionId,
           action,
         );
+        const otherPending = this.pendingReconciliations.filter(
+          (pending) => pendingMutationKey(pending) !== mutationKey,
+        );
         if (result.state_status === "indexing") {
-          const pending: SubscriptionPendingReconciliation = {
+          otherPending.push({
             context,
             action,
             subscriptionId: input.subscriptionId,
@@ -538,18 +522,9 @@ export const useSubscriptionStore = defineStore("subscriptions", {
             finality: result.finality,
             message: result.reconciliation_message!,
             recordedAtMs: Date.now(),
-          };
-          this.pendingReconciliations = [
-            ...this.pendingReconciliations.filter(
-              (current) => pendingReconciliationKey(current) !== mutationKey,
-            ),
-            pending,
-          ];
-        } else {
-          this.pendingReconciliations = this.pendingReconciliations.filter(
-            (pending) => pendingReconciliationKey(pending) !== mutationKey,
-          );
+          });
         }
+        this.pendingReconciliations = otherPending;
         return result;
       } finally {
         this.mutationKeysInFlight = this.mutationKeysInFlight.filter(
@@ -563,64 +538,39 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       );
     },
     pause(record: SubscriptionListItemView, input: SignedSubscriptionInput) {
-      if (
-        input.subscriptionId !== record.subscription_id ||
-        !this.ownsRecord(record, input)
-      ) {
-        throw staleSubscriptionRecordError();
-      }
+      this.assertOwnedRecord(record, input);
       return this.performMutation(input, "pause", () =>
         pauseSubscription(input),
       );
     },
     resume(record: SubscriptionListItemView, input: ChargeSubscriptionInput) {
-      if (
-        input.subscriptionId !== record.subscription_id ||
-        !this.ownsRecord(record, input)
-      ) {
-        throw staleSubscriptionRecordError();
-      }
+      this.assertOwnedRecord(record, input);
       return this.performMutation(input, "resume", () =>
         resumeSubscription(input),
       );
     },
     cancel(record: SubscriptionListItemView, input: CancelSubscriptionInput) {
-      if (
-        input.subscriptionId !== record.subscription_id ||
-        !this.ownsRecord(record, input)
-      ) {
-        throw staleSubscriptionRecordError();
-      }
+      this.assertOwnedRecord(record, input);
       return this.performMutation(input, "cancel", () =>
         cancelSubscription(input),
       );
     },
     keep(record: SubscriptionListItemView, input: SignedSubscriptionInput) {
-      if (
-        input.subscriptionId !== record.subscription_id ||
-        !this.ownsRecord(record, input)
-      ) {
-        throw staleSubscriptionRecordError();
-      }
+      this.assertOwnedRecord(record, input);
       return this.performMutation(input, "keep", () => keepSubscription(input));
     },
     chargeNow(
       record: SubscriptionListItemView,
       input: ChargeSubscriptionInput,
     ) {
-      if (
-        input.subscriptionId !== record.subscription_id ||
-        !this.ownsRecord(record, input)
-      ) {
-        throw staleSubscriptionRecordError();
-      }
+      this.assertOwnedRecord(record, input);
       return this.performMutation(input, "charge_now", () =>
         chargeSubscriptionNow(input),
       );
     },
     async reconcilePending(
       pending: SubscriptionPendingReconciliation,
-      input: RefreshInput,
+      input: SubscriptionDataContext,
     ) {
       const context = normalizeSubscriptionContext(input);
       if (
@@ -631,23 +581,15 @@ export const useSubscriptionStore = defineStore("subscriptions", {
           "Subscription reconciliation does not match the active endpoint and account context.",
         );
       }
-      const pendingKey = pendingReconciliationKey(pending);
-      const current = this.pendingReconciliations.find(
-        (candidate) =>
-          pendingReconciliationKey(candidate) === pendingKey &&
-          candidate.action === pending.action &&
-          candidate.transactionHash === pending.transactionHash,
-      );
+      const reconcileKey = reconciliationKey(pending);
+      const matchesPending = (candidate: SubscriptionPendingReconciliation) =>
+        reconciliationKey(candidate) === reconcileKey;
+      const current = this.pendingReconciliations.find(matchesPending);
       if (!current) {
         throw new Error(
           "There is no matching finalized subscription transaction to reconcile.",
         );
       }
-      const reconcileKey = JSON.stringify([
-        pendingKey,
-        current.action,
-        current.transactionHash,
-      ]);
       if (this.reconcilingKey) {
         throw new Error(
           "A subscription reconciliation read is already in progress.",
@@ -679,23 +621,13 @@ export const useSubscriptionStore = defineStore("subscriptions", {
         if (result.state_status === "indexing") {
           this.pendingReconciliations = this.pendingReconciliations.map(
             (candidate) =>
-              pendingReconciliationKey(candidate) === pendingKey &&
-              candidate.action === current.action &&
-              candidate.transactionHash === current.transactionHash
-                ? {
-                    ...candidate,
-                    message: result.reconciliation_message!,
-                  }
+              matchesPending(candidate)
+                ? { ...candidate, message: result.reconciliation_message! }
                 : candidate,
           );
         } else {
           this.pendingReconciliations = this.pendingReconciliations.filter(
-            (candidate) =>
-              !(
-                pendingReconciliationKey(candidate) === pendingKey &&
-                candidate.action === current.action &&
-                candidate.transactionHash === current.transactionHash
-              ),
+            (candidate) => !matchesPending(candidate),
           );
         }
         return result;

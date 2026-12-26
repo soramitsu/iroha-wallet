@@ -47,13 +47,28 @@ describe("subscription preload boundary", () => {
     expect(action).not.toMatch(
       /\.(?:pauseSubscription|resumeSubscription|cancelSubscription|keepSubscription|chargeSubscriptionNow)\(/u,
     );
-    expect(
-      create.indexOf("decodeSubscriptionCreateMutationDraft("),
-    ).toBeLessThan(create.indexOf("quoteAndSignInstructionTransaction({"));
-    expect(
-      action.indexOf("decodeSubscriptionActionMutationDraft("),
-    ).toBeLessThan(action.indexOf("quoteAndSignInstructionTransaction({"));
-    expect(preloadSource).toContain("inspectSubscriptionTriggerAction(");
+    for (const [mutation, decoder] of [
+      [create, "decodeSubscriptionCreateMutationDraft("],
+      [action, "decodeSubscriptionActionMutationDraft("],
+    ]) {
+      expect(mutation).toContain("subscriptionMutations.execute(scopeKey");
+      expect(mutation).toContain(
+        "...subscriptionMutationSteps(writeConnection,",
+      );
+      expect(mutation.indexOf(decoder)).toBeGreaterThan(
+        mutation.indexOf("postExactSubscriptionDraft({"),
+      );
+      expect(mutation.indexOf("return { draft, plan:")).toBeGreaterThan(
+        mutation.indexOf(decoder),
+      );
+      expect(mutation).not.toContain("quoteAndSubmitInstructions(");
+    }
+    const steps = sourceBetween(
+      "const subscriptionMutationSteps",
+      "const normalizeSubscriptionMutationAction",
+    );
+    expect(steps).toContain("quoteAndSubmitInstructions({");
+    expect(steps).toContain("instructions: draft.decoded_instructions");
     expect(preloadSource).not.toContain("/v1/pipeline/preflight");
   });
 
@@ -73,7 +88,7 @@ describe("subscription preload boundary", () => {
         /decodeDraftInstruction\(\s*instruction,\s*writeConnection\.networkPrefix,?\s*\)/u,
       );
       expect(mutation).toMatch(
-        /inspectSubscriptionDraftTriggerAction\(\s*encodedAction,\s*writeConnection\.networkPrefix,?\s*\)/u,
+        /inspectSubscriptionTriggerAction\(\s*encodedAction,\s*writeConnection\.networkPrefix,?\s*\)/u,
       );
     }
   });
