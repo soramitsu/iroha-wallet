@@ -1,3 +1,4 @@
+import type { ToriiU64 } from "@iroha/iroha-js";
 import type { TransactionSubmissionResult } from "./iroha";
 
 export interface AssetTransferContext {
@@ -32,9 +33,9 @@ export interface PreparedAssetTransfer {
   feeLines: Array<AssetTransferAmount & { kind: "nexus" | "pipeline_gas" }>;
   maximumDebits: AssetTransferAmount[];
   observation: {
-    ledgerTimeMs: number;
-    nextBlockHeight: number;
-    routeDataspaceId: number;
+    ledgerTimeMs: ToriiU64;
+    nextBlockHeight: ToriiU64;
+    routeDataspaceId: ToriiU64;
   };
   /** Local wallet review deadline. Torii supplies no quote expiry. */
   reviewExpiresAtMs: number;

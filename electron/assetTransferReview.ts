@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   FeeQuoteResponse,
   TransactionPayloadDraftResult,
@@ -76,20 +77,19 @@ type Entry = {
   result?: AssetTransferConfirmation;
 };
 
-const copyJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-const freezeJson = <T>(value: T): T => {
+const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === "object") {
-    Object.values(value).forEach(freezeJson);
+    Object.values(value).forEach(deepFreeze);
     Object.freeze(value);
   }
   return value;
 };
 const snapshot = (input: PreparedTransferDraft): PreparedTransferDraft => ({
-  context: freezeJson(copyJson(input.context)),
-  transfer: freezeJson(copyJson(input.transfer)),
-  quote: freezeJson(copyJson(input.quote)),
+  context: deepFreeze(structuredClone(input.context)),
+  transfer: deepFreeze(structuredClone(input.transfer)),
+  quote: deepFreeze(structuredClone(input.quote)),
   draft: Object.freeze({
-    payload: freezeJson(JSON.parse(input.draft.payloadJson)),
+    payload: deepFreeze(JSON.parse(input.draft.payloadJson)),
     payloadJson: input.draft.payloadJson,
     payloadBytes: Buffer.from(input.draft.payloadBytes),
     payloadHash: Buffer.from(input.draft.payloadHash),
@@ -184,7 +184,7 @@ export class AssetTransferReviewBoundary {
     this.preparation = controller;
     try {
       const prepared = await this.dependencies.prepare(
-        copyJson(input),
+        structuredClone(input),
         controller.signal,
       );
       this.assertCurrent(controller);
@@ -221,7 +221,7 @@ export class AssetTransferReviewBoundary {
     }
     if (entry.inFlight) return entry.inFlight;
     if (entry.state === "complete" && entry.result)
-      return Promise.resolve(copyJson(entry.result));
+      return Promise.resolve(structuredClone(entry.result));
     if (
       entry.state === "prepared" &&
       this.now() >= entry.review.reviewExpiresAtMs
@@ -253,7 +253,10 @@ export class AssetTransferReviewBoundary {
         entry.hash &&
         contextsMatch(entry.prepared.context, context)
       ) {
-        return { review: copyJson(entry.review), transactionHash: entry.hash };
+        return {
+          review: structuredClone(entry.review),
+          transactionHash: entry.hash,
+        };
       }
     }
     return null;
@@ -300,8 +303,8 @@ export class AssetTransferReviewBoundary {
       throw new Error("Review timed out. Review this payment again.");
     const review: PreparedAssetTransfer = {
       reviewToken: this.randomToken(),
-      context: copyJson(prepared.context),
-      transfer: copyJson(prepared.transfer),
+      context: structuredClone(prepared.context),
+      transfer: structuredClone(prepared.transfer),
       ...projectTransferFees(
         prepared.transfer,
         prepared.quote,
@@ -316,11 +319,11 @@ export class AssetTransferReviewBoundary {
     };
     this.entries.set(review.reviewToken, {
       prepared,
-      review: freezeJson(review),
+      review: deepFreeze(review),
       controller,
       state: "prepared",
     });
-    return copyJson(review);
+    return structuredClone(review);
   }
 
   private async signAndSubmit(
@@ -339,10 +342,7 @@ export class AssetTransferReviewBoundary {
         entry.controller.signal,
       );
       this.assertConfirmable(entry);
-      if (
-        JSON.stringify(quote.intent) !==
-        JSON.stringify(entry.prepared.quote.intent)
-      ) {
+      if (!isDeepStrictEqual(quote.intent, entry.prepared.quote.intent)) {
         this.entries.delete(entry.review.reviewToken);
         return {
           kind: "review_changed",
@@ -400,7 +400,7 @@ export class AssetTransferReviewBoundary {
       }
       entry.result = { kind: "finalized", result };
       entry.state = "complete";
-      return copyJson(entry.result);
+      return structuredClone(entry.result);
     } catch (error) {
       if (error instanceof AssetTransferRejectedError) {
         entry.result = {
@@ -409,7 +409,7 @@ export class AssetTransferReviewBoundary {
           message: error.message,
         };
         entry.state = "complete";
-        return copyJson(entry.result);
+        return structuredClone(entry.result);
       }
       return { kind: "pending", transactionHash: hash };
     }

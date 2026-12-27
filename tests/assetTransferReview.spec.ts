@@ -154,6 +154,53 @@ describe("asset transfer review boundary", () => {
     expect(dependencies.quote.mock.calls[0][0]).toBe(signedDraft);
   });
 
+  it("preserves full-width observations when the same intent is quoted again", async () => {
+    const { boundary, dependencies, prepared } = fixture();
+    const maximum = (1n << 64n) - 1n;
+    prepared.quote.observation = {
+      ledger_time_ms: maximum - 2n,
+      next_block_height: maximum - 1n,
+      route_dataspace_id: maximum,
+    };
+    const review = await boundary.prepare(input);
+    expect(review.observation).toEqual({
+      ledgerTimeMs: maximum - 2n,
+      nextBlockHeight: maximum - 1n,
+      routeDataspaceId: maximum,
+    });
+    await boundary.confirm({
+      reviewToken: review.reviewToken,
+      expectedContext: context,
+    });
+    expect(dependencies.sign.mock.calls[0][1].observation).toEqual(
+      prepared.quote.observation,
+    );
+  });
+
+  it("requires a new review for a one-unit change to a full-width gas limit", async () => {
+    const { boundary, dependencies, prepared } = fixture();
+    const maximum = (1n << 64n) - 1n;
+    prepared.quote.intent.value.gas_limit = maximum;
+    const review = await boundary.prepare(input);
+    const next = quote();
+    next.intent.value.gas_limit = maximum - 1n;
+    dependencies.quote.mockResolvedValue(next);
+    const outcome = await boundary.confirm({
+      reviewToken: review.reviewToken,
+      expectedContext: context,
+    });
+    expect(dependencies.sign).not.toHaveBeenCalled();
+    if (outcome.kind !== "review_changed") throw new Error("missing review");
+
+    await boundary.confirm({
+      reviewToken: outcome.review.reviewToken,
+      expectedContext: context,
+    });
+    expect(dependencies.sign.mock.calls[0][1].intent.value.gas_limit).toBe(
+      maximum - 1n,
+    );
+  });
+
   it("requires a new review for changed fee limits, including lower fees", async () => {
     const { boundary, dependencies } = fixture();
     const review = await boundary.prepare(input);

@@ -1,5 +1,6 @@
 // Loopback-only Torii fixture. All meeting records originate from the signed
 // transactions received on this server. Keep request bodies and invites in memory.
+import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 import {
   createLocalFixtureTls,
@@ -15,6 +16,18 @@ function requireFixture(condition, safeMessage) {
 }
 
 export async function createKaigiToriiFixture(sdk, directory) {
+  const manifest = new URL(
+    "../../../iroha/fixtures/norito_rpc/schema_hashes.json",
+    import.meta.url,
+  );
+  const { entries } = JSON.parse(readFileSync(manifest, "utf8"));
+  const schemaHash = entries.find(
+    (entry) => entry.alias === "SignedTransaction",
+  )?.schema_hash;
+  requireFixture(
+    /^0x[0-9a-f]{32}$/u.test(schemaHash),
+    "Iroha must provide a SignedTransaction schema hash",
+  );
   const tls = createLocalFixtureTls(directory);
   const network = sdk.NetworkId.fromBytes(new Uint8Array(32).fill(17));
   const networkPrefix = 369;
@@ -293,6 +306,7 @@ export async function createKaigiToriiFixture(sdk, directory) {
         return send({
           abi_version: 1,
           data_model_version: 5,
+          signed_transaction_schema_hash_hex: schemaHash.slice(2),
           crypto: { sm: { acceleration: { policy: "scalar-only" } } },
         });
       if (path === "/v1/fees/quote" && req.method === "POST") {
