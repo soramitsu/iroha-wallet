@@ -1306,6 +1306,95 @@ describe("StakingView", () => {
     }
   });
 
+  it.each([true, false])(
+    "compares across searches without changing the staking target or Max (npos=%s)",
+    async (npos) => {
+      configureNpos();
+      getNexusPublicLaneStakeMock.mockResolvedValue({
+        lane_id: 0,
+        total: 1,
+        items: [
+          {
+            validator: "beta",
+            staker: "alice@wonderland",
+            bonded: "1.000000001",
+            pending_unbonds: [],
+          },
+        ],
+      });
+      const wrapper = mountView("alice@wonderland", { npos });
+      await flushPromises();
+      await wrapper.get(".amount-max").trigger("click");
+      if (!npos)
+        await wrapper
+          .get('[data-testid="staking-change-validator"]')
+          .trigger("click");
+      const compare = wrapper.get('[data-testid="compare-validators"]');
+      await compare.trigger("click");
+      await wrapper.get('input[type="search"]').setValue("second");
+      await wrapper.get('[role="option"]').trigger("click");
+      const table = wrapper.get('[data-testid="validator-comparison"]');
+      expect(
+        table.findAll('th[scope="col"] bdi').map((el) => el.text()),
+      ).toEqual(["alpha", "beta"]);
+      expect(table.text()).toContain("2.5%");
+      expect(table.text()).toContain("0%");
+      expect(table.text()).toContain("33.33%");
+      expect(table.text()).toContain("1.000000001 XOR");
+      expect(document.activeElement).toBe(table.element);
+      await table.get("button").trigger("click");
+      await wrapper.get('input[type="search"]').setValue("closed");
+      await wrapper.get('[role="option"]').trigger("click");
+      expect(
+        wrapper.get('[data-testid="validator-comparison"]').text(),
+      ).toContain(t("Not accepting stake"));
+      await compare.trigger("click");
+      expect(
+        (
+          getInputForLabel(wrapper, t("Amount (XOR)"))
+            .element as HTMLInputElement
+        ).value,
+      ).toBe("10");
+      expect(prepareStakingMock).not.toHaveBeenCalled();
+      expect(getNexusPublicLaneStakeMock).toHaveBeenCalledTimes(2);
+      await wrapper.get(".stake-submit").trigger("click");
+      await flushPromises();
+      expect(prepareStakingMock.mock.calls[0][0].action).toMatchObject({
+        amount: "10",
+        validator: "alpha",
+        delegation: { commissionBps: 250 },
+      });
+    },
+  );
+
+  it("distinguishes missing stake evidence from zero and clears comparisons on account switches", async () => {
+    configureNpos();
+    getNexusPublicLaneStakeMock.mockRejectedValue(
+      new Error("Stake unavailable"),
+    );
+    const wrapper = mountView("alice@wonderland", { npos: true });
+    await flushPromises();
+    await wrapper.get('[data-testid="compare-validators"]').trigger("click");
+    await wrapper.get('[role="option"]').trigger("click");
+    const table = wrapper.get('[data-testid="validator-comparison"]');
+    const row = table
+      .findAll("tbody tr")
+      .find((el) => el.text().includes(t("Your stake")));
+    expect(row?.findAll("td").map((el) => el.text())).toEqual([
+      t("Unavailable"),
+      t("Unavailable"),
+    ]);
+    await switchToBob();
+    expect(wrapper.find('[data-testid="validator-comparison"]').exists()).toBe(
+      false,
+    );
+    expect(
+      wrapper
+        .get('[data-testid="compare-validators"]')
+        .attributes("aria-expanded"),
+    ).toBe("false");
+  });
+
   it("searches the directory and prepares only the selected validator's exact terms", async () => {
     configureNpos();
     const wrapper = mountView("alice@wonderland", { npos: true });

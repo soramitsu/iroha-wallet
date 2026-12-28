@@ -140,36 +140,25 @@ const MONOSPACE_GAME_SETTLEMENT_FIELDS = new Set([
   "Outcome commitment",
 ]);
 
-/** A game settlement shows each reviewed term on its own row. */
-const gameSettlementRows = (
-  instruction: ReviewInstruction,
-): ConnectTransactionReviewRow[] => [
-  {
-    label: `${instruction.index}. ${instruction.title}`,
-    value: "Game settlement",
-  },
-  ...instruction.fields.map((entry) => ({
-    label: entry.label,
-    value: entry.value,
-    monospace: MONOSPACE_GAME_SETTLEMENT_FIELDS.has(entry.label),
+/** The modal and the native dialog use the same ordered, unaltered SDK terms. */
+export const connectInstructionDetails = (instruction: ReviewInstruction) => ({
+  kind: instruction.kind,
+  heading: `${instruction.index}. ${instruction.title}`,
+  fields: instruction.fields.map(({ label, value }) => ({
+    label,
+    value,
+    monospace:
+      instruction.kind !== "game_settlement" ||
+      MONOSPACE_GAME_SETTLEMENT_FIELDS.has(label),
   })),
-];
-
-const instructionRow = (
-  instruction: ReviewInstruction,
-): ConnectTransactionReviewRow => ({
-  label: `${instruction.index}. ${instruction.title}`,
-  value: [
-    ...instruction.fields.map((entry) => `${entry.label}: ${entry.value}`),
-    ...(instruction.json &&
-    (instruction.kind === "unknown" || !instruction.fields.length)
-      ? [instruction.json]
-      : []),
-  ].join("\n"),
-  monospace: true,
+  settlement: instruction.kind === "game_settlement" ? "Game settlement" : null,
+  json:
+    instruction.kind === "unknown" || !instruction.fields.length
+      ? instruction.json
+      : null,
 });
 
-export const connectTransactionReviewRows = (
+export const connectTransactionEvidenceRows = (
   review: ConnectTransactionReview,
 ): ConnectTransactionReviewRow[] => [
   {
@@ -199,10 +188,21 @@ export const connectTransactionReviewRows = (
     value: `${limit.maxAmount} ${limit.assetDefinitionId} (${limit.kind ?? "unspecified"})`,
   })),
   { label: "Metadata", value: review.metadata },
-  ...review.instructions.flatMap((instruction) =>
-    instruction.kind === "game_settlement"
-      ? gameSettlementRows(instruction)
-      : [instructionRow(instruction)],
+];
+
+export const connectTransactionReviewRows = (
+  review: ConnectTransactionReview,
+): ConnectTransactionReviewRow[] => [
+  ...connectTransactionEvidenceRows(review),
+  ...review.instructions.flatMap(
+    (instruction): ConnectTransactionReviewRow[] => {
+      const { heading, fields, settlement, json } =
+        connectInstructionDetails(instruction);
+      if (settlement) return [{ label: heading, value: settlement }, ...fields];
+      const lines = fields.map((entry) => `${entry.label}: ${entry.value}`);
+      if (json) lines.push(json);
+      return [{ label: heading, value: lines.join("\n"), monospace: true }];
+    },
   ),
   ...review.warnings.map((value) => ({
     label: "Warning",

@@ -23,19 +23,21 @@
           }}</AppButton>
         </div>
       </header>
-      <InlineAlert
-        v-if="session.activeAccount?.localOnly"
-        tone="neutral"
-        :title="t('Local wallet')"
+      <div
+        v-if="nextStep"
+        class="wallet-next"
+        data-testid="wallet-next"
+        aria-live="polite"
       >
-        <p>
-          {{
-            t(
-              "This wallet is saved locally. Balances stay empty until the account appears on-chain or receives an asset.",
-            )
-          }}
-        </p>
-      </InlineAlert>
+        <div>
+          <p class="section-label">{{ t("Your next step") }}</p>
+          <strong>{{ nextStep.title }}</strong>
+          <p v-if="nextStep.detail" class="helper">{{ nextStep.detail }}</p>
+        </div>
+        <AppButton :key="nextStep.to" :to="nextStep.to">{{
+          nextStep.label
+        }}</AppButton>
+      </div>
       <InlineAlert v-if="error" tone="danger" :title="t('Balances unavailable')"
         ><p>{{ error }}</p></InlineAlert
       >
@@ -45,13 +47,6 @@
         role="status"
       >
         {{ t("Refreshing…") }}
-      </p>
-      <p
-        v-else-if="state === 'ready' && !assets.length"
-        class="wallet-empty"
-        data-testid="wallet-assets-empty"
-      >
-        {{ t("No assets yet. Receive funds to get started.") }}
       </p>
       <section
         v-if="assets.length"
@@ -115,6 +110,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useWalletNextStep } from "@/composables/useWalletNextStep";
 import { holdingIdentity, readWalletHoldings } from "@/utils/walletHoldings";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import {
@@ -179,6 +175,10 @@ const hasBalance = (quantity: string) => {
     return false;
   }
 };
+const nextStep = useWalletNextStep(
+  refreshKey,
+  computed(() => state.value === "ready" && !assets.value.length),
+);
 const canSend = computed(() =>
   Boolean(
     primaryAsset.value &&
@@ -335,9 +335,22 @@ onBeforeUnmount(() => {
 .wallet-account-id {
   overflow-wrap: anywhere;
 }
-.wallet-empty {
+.wallet-next {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.wallet-next p {
   margin: 0;
-  color: var(--color-text-muted);
+}
+.wallet-next strong {
+  display: block;
+  margin-block: var(--space-1);
 }
 @container (max-width: 580px) {
   .wallet-summary-header {

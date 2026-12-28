@@ -1,11 +1,11 @@
 <template>
   <section class="send-shell">
-    <header class="send-header">
+    <header v-if="!review" class="send-header">
       <div>
         <p class="section-label">{{ t("From") }}</p>
         <h2>{{ activeAccountLabel }}</h2>
       </div>
-      <div v-if="!review" class="send-tools">
+      <div class="send-tools">
         <AppButton variant="secondary" @click="toggleScanner">{{
           t("Scan payment QR")
         }}</AppButton>
@@ -36,7 +36,7 @@
       </div>
     </QrScannerSheet>
     <div class="send-layout">
-      <aside class="send-balance-card">
+      <aside v-if="!review" class="send-balance-card">
         <p class="section-label">{{ t("Available balance") }}</p>
         <strong>{{ displayQuantity(activeAssetBalance) }}</strong>
         <span>{{ activeAssetLabel }}</span>
@@ -156,7 +156,7 @@
           </div>
         </form>
         <template v-else>
-          <header class="review-header">
+          <header ref="reviewHeader" tabindex="-1" class="review-header">
             <p class="section-label">
               {{ pendingHash ? t("Payment submitted") : t("Review payment") }}
             </p>
@@ -167,38 +167,30 @@
               }}
             </h2>
           </header>
-          <MetricList :items="reviewItems" />
-          <dl class="send-fee-summary">
-            <template
-              v-for="(line, index) in review.feeLines"
-              :key="`${line.kind}:${line.assetDefinitionId}:${index}`"
-            >
-              <dt>
-                {{ t("Maximum network fee") }}
-                <span class="helper">{{
-                  line.kind === "nexus" ? t("Network") : t("Execution")
-                }}</span>
-              </dt>
-              <dd>
-                {{ displayQuantity(line.maximumAmount) }}
-                {{ formatAssetDefinitionLabel(line.assetDefinitionId) }}
+          <dl class="review-parties">
+            <div v-for="item in reviewItems" :key="item.label">
+              <dt class="section-label">{{ item.label }}</dt>
+              <dd :class="{ mono: item.monospace }">
+                <bdi>{{ item.value }}</bdi>
               </dd>
-            </template>
-            <template v-if="!review.feeLines.length"
-              ><dt>{{ t("Maximum network fee") }}</dt>
-              <dd>{{ displayQuantity("0") }}</dd></template
-            >
-            <template
-              v-for="line in review.maximumDebits"
-              :key="line.assetDefinitionId"
-            >
-              <dt class="send-total">{{ t("Maximum total debit") }}</dt>
-              <dd class="send-total">
-                {{ displayQuantity(line.maximumAmount) }}
-                {{ formatAssetDefinitionLabel(line.assetDefinitionId) }}
-              </dd>
-            </template>
+            </div>
           </dl>
+          <div v-if="previousQuote" ref="quoteNotice" tabindex="-1">
+            <InlineAlert tone="warning" :title="t('Network fee updated')">
+              <p>
+                {{
+                  t(
+                    "Review the updated maximum amounts before confirming again.",
+                  )
+                }}
+              </p>
+            </InlineAlert>
+          </div>
+          <TransferAmounts
+            :review="review"
+            :previous="previousQuote"
+            :balances="pendingHash ? null : assets"
+          />
           <p class="helper">
             {{
               t(
@@ -270,6 +262,7 @@
 </template>
 
 <script setup lang="ts">
+import TransferAmounts from "@/components/TransferAmounts.vue";
 import { readWalletHoldings } from "@/utils/walletHoldings";
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import {
@@ -340,6 +333,12 @@ const assets = ref<AccountAssetsResponse["items"]>([]);
 const assetsError = ref("");
 const assetsLoading = ref(false);
 const review = ref<PreparedAssetTransfer | null>(null);
+const previousQuote = ref<Pick<
+  PreparedAssetTransfer,
+  "feeLines" | "maximumDebits"
+> | null>(null);
+const quoteNotice = ref<HTMLElement | null>(null);
+const reviewHeader = ref<HTMLElement | null>(null);
 const preparing = ref(false);
 const recoveringPending = ref(false);
 const pendingRecoveryFailed = ref(false);
@@ -521,10 +520,15 @@ const refreshAssets = async () => {
 const reviewItems = computed(() =>
   review.value
     ? [
-        { label: t("From"), value: review.value.context.accountId },
+        {
+          label: t("From") + " · " + activeAccountLabel.value,
+          value: review.value.context.accountId,
+          monospace: true,
+        },
         {
           label: t("Recipient"),
           value: review.value.transfer.destinationAccountId,
+          monospace: true,
         },
         {
           label: t("Network"),
@@ -552,6 +556,7 @@ const cancelReview = () => {
   );
   clearTimeout(reviewTimer);
   review.value = null;
+  previousQuote.value = null;
   reviewExpired.value = false;
   preparing.value = false;
   recoveringPending.value = false;
@@ -569,11 +574,9 @@ const adoptReview = (prepared: PreparedAssetTransfer) => {
     },
     Math.max(0, prepared.reviewExpiresAtMs - Date.now()),
   );
-  void nextTick(() =>
-    document
-      .querySelector<HTMLButtonElement>('[data-testid="send-confirm-button"]')
-      ?.focus(),
-  );
+  void nextTick(() => {
+    (quoteNotice.value ?? reviewHeader.value)?.focus();
+  });
 };
 const openReview = async () => {
   if (
@@ -632,13 +635,13 @@ const handleSend = async () => {
     });
     if (generation !== reviewGeneration) return;
     if (outcome.kind === "review_changed") {
+      previousQuote.value = {
+        feeLines: prepared.feeLines,
+        maximumDebits: prepared.maximumDebits,
+      };
       adoptReview(outcome.review);
-      statusTone.value = "neutral";
-      statusTitle.value = t("Network fee updated");
-      statusMessage.value = t(
-        "Review the updated maximum amounts before confirming again.",
-      );
     } else if (outcome.kind === "pending") {
+      previousQuote.value = null;
       pendingHash.value = outcome.transactionHash;
       statusTone.value = "neutral";
       statusTitle.value = t("Waiting for confirmation");
@@ -815,6 +818,24 @@ onBeforeUnmount(() => {
   font-size: clamp(1.5rem, 3vw, 2rem);
   line-height: 1.2;
 }
+.review-header h2 {
+  font-size: clamp(1.6rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.review-parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--space-3) var(--space-5);
+  padding-block: var(--space-3);
+  margin: 0;
+  border-block: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.review-parties dd {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
 .send-form-card {
   min-width: 0;
   display: grid;
@@ -836,22 +857,6 @@ onBeforeUnmount(() => {
   justify-content: space-between;
 }
 
-.send-fee-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-3);
-  margin: 0;
-}
-.send-fee-summary dd {
-  margin: 0;
-  text-align: end;
-  overflow-wrap: anywhere;
-}
-.send-total {
-  font-weight: 600;
-  padding-block-start: var(--space-3);
-  border-top: 1px solid var(--color-border);
-}
 .send-pending-hash,
 .send-balance-card strong {
   overflow-wrap: anywhere;

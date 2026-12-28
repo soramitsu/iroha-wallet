@@ -246,6 +246,101 @@ describe("StatsView", () => {
     await disclosures[1]?.get("summary").trigger("click");
     expect(disclosures[1]?.attributes("open")).toBeDefined();
     expect(disclosures[1]?.text()).toContain("24H");
-    expect(disclosures[1]?.text()).toContain(t("30 day issuance pulse"));
+    expect(disclosures[1]?.text()).toContain(t("Daily net issuance"));
+  });
+
+  it("inspects published windows without inventing a missing counterpart", async () => {
+    const response = statsResponse();
+    const { velocityWindows, issuanceWindows } = response.econometrics;
+    velocityWindows.unshift({
+      ...velocityWindows[0],
+      key: "1h",
+      amount: "10000000000000000.000000001",
+      transfers: 3,
+    });
+    issuanceWindows.push({ ...issuanceWindows[0], key: "7d", net: "345" });
+    getNetworkStatsMock.mockResolvedValue(response);
+    const wrapper = mountView();
+    await flushPromises();
+    const windows = wrapper.findAll(".flow-heading .ui-segmented-option");
+    expect(windows.map((item) => item.text())).toEqual(["1H", "24H", "7D"]);
+    const summary = wrapper.get(".flow-summary");
+    expect(windows[1].attributes("aria-pressed")).toBe("true");
+    expect(summary.text()).toContain("15 XOR");
+    await windows[0].trigger("click");
+    expect(summary.text()).toContain("10,000,000,000,000,000.000000001 XOR");
+    expect(summary.text()).toContain("3 transfers");
+    expect(summary.text()).toContain(t("Unavailable"));
+    expect(summary.text()).not.toContain("15 XOR");
+    await windows[2].trigger("click");
+    expect(summary.text()).toContain("345 XOR");
+    expect(summary.text()).not.toContain("transfers");
+    expect(getNetworkStatsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("explores exact rolling buckets, preserving the selected day when it is in both periods", async () => {
+    const response = statsResponse();
+    response.econometrics.issuanceSeries = Array.from(
+      { length: 30 },
+      (_, i) => ({
+        bucketStartMs: Date.UTC(2026, 4, i + 1, 12),
+        minted: i === 0 ? "0" : "1",
+        burned: i === 0 ? "0" : i === 28 ? "1.000000001" : "0",
+        net: i === 0 ? "0" : i === 28 ? "-0.000000001" : "1",
+      }),
+    );
+    getNetworkStatsMock.mockResolvedValue(response);
+    const wrapper = mountView();
+    await flushPromises();
+    const periods = wrapper.findAll(".series .ui-segmented-option");
+    const detail = wrapper.get('[data-testid="stats-issuance-detail"]');
+    const slider = wrapper.get(".series input[type=range]");
+    expect(wrapper.findAll(".series-day")).toHaveLength(30);
+    expect(detail.text()).toContain(t("More XOR was minted than burned."));
+    await slider.setValue("28");
+    expect(detail.text()).toContain("−0.000000001 XOR");
+    expect(detail.text()).toContain("1.000000001 XOR");
+    expect(detail.text()).toContain(t("More XOR was burned than minted."));
+    expect(slider.attributes("aria-valuetext")).toContain("−0.000000001 XOR");
+    await periods[0].trigger("click");
+    expect(wrapper.findAll(".series-day")).toHaveLength(7);
+    expect(detail.text()).toContain("−0.000000001 XOR");
+    expect((slider.element as HTMLInputElement).value).toBe("5");
+    await periods[1].trigger("click");
+    await slider.setValue("0");
+    expect(detail.text()).toContain(t("Minting and burning were equal."));
+    await periods[0].trigger("click");
+    expect(detail.text()).toContain(t("More XOR was minted than burned."));
+    expect(getNetworkStatsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains the selected observed Lorenz point and removes stale data on a network switch", async () => {
+    const response = statsResponse();
+    response.supply.distribution.lorenz.unshift({
+      population: 0.25,
+      share: 0.0025,
+    });
+    getNetworkStatsMock.mockResolvedValueOnce(response);
+    const wrapper = mountView();
+    await flushPromises();
+    const label = wrapper.get(".stats-lorenz-detail");
+    expect(label.text()).toContain("50%");
+    expect(label.text()).toContain("10%");
+    const slider = wrapper.get(".stats-lorenz input[type=range]");
+    await slider.setValue("0");
+    expect(label.text()).toContain("25%");
+    expect(label.text()).toContain("0.25%");
+    expect(slider.attributes("aria-valuetext")).toEqual(label.text());
+    getNetworkStatsMock.mockResolvedValueOnce({
+      ...response,
+      supply: null,
+      econometrics: null,
+      partial: true,
+    });
+    useSessionStore().connection.networkId = "new-network";
+    await flushPromises();
+    expect(wrapper.find(".stats-lorenz").exists()).toBe(false);
+    expect(wrapper.find(".series").exists()).toBe(false);
+    expect(wrapper.get(".flow-summary").text()).toContain(t("Unavailable"));
   });
 });

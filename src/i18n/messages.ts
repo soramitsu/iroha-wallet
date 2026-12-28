@@ -41,6 +41,7 @@ import { WALLET_UX_TRANSLATIONS } from "@/i18n/walletUxTranslations";
 import { KAIGI_UX_TRANSLATIONS } from "@/i18n/kaigiUxTranslations";
 import { ONBOARDING_UX_TRANSLATIONS } from "@/i18n/onboardingUxTranslations";
 import { NAVIGATION_UX_TRANSLATIONS } from "@/i18n/navigationUxTranslations";
+import { DECISION_TRANSLATIONS } from "@/i18n/decisionTranslations";
 import { CIVIC_TRANSLATIONS } from "@/i18n/civicTranslations";
 import { STAKING_UX_TRANSLATIONS } from "@/i18n/stakingUxTranslations";
 import { SHARED_TERM_CORRECTIONS } from "@/i18n/sharedTermCorrections";
@@ -3792,6 +3793,7 @@ const DIRECT_TABLES = Object.fromEntries(
       ...(locale === "en-US" ? {} : SHARED_TERM_CORRECTIONS[locale]),
       ...(locale === "ja-JP" ? JAPANESE_WALLET_EDITORIAL : {}),
       ...SCCP_READ_TRANSLATIONS[locale],
+      ...DECISION_TRANSLATIONS[locale],
     },
   ]),
 ) as Record<SupportedLocale, TranslationTable>;

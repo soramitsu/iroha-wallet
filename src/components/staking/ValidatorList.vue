@@ -7,10 +7,69 @@
       <small v-if="directory">{{
         t("NPoS · Lane #{lane}", { lane: 0 })
       }}</small>
+      <AppButton
+        v-if="available && validators.length > 1"
+        size="sm"
+        variant="secondary"
+        data-testid="compare-validators"
+        :disabled="disabled"
+        :aria-expanded="comparing"
+        @click="toggleComparison"
+      >
+        {{ comparing ? t("Close comparison") : t("Compare validators") }}
+      </AppButton>
     </header>
-    <template v-if="validators.length">
+    <div v-if="comparing" class="comparison">
+      <p id="comparison-hint" class="helper">
+        {{ t("Compare two validators without changing your stake selection.") }}
+      </p>
+      <table
+        v-if="compared.length === 2"
+        ref="comparison"
+        tabindex="-1"
+        data-testid="validator-comparison"
+        :aria-label="t('Compare validators')"
+      >
+        <thead>
+          <tr>
+            <th scope="col">{{ t("Validator") }}</th>
+            <th v-for="entry in compared" :key="entry.validator" scope="col">
+              <bdi class="mono">{{ entry.validator }}</bdi>
+              <AppButton
+                variant="ghost"
+                size="sm"
+                :aria-label="t('Remove {name}', { name: entry.validator })"
+                @click="removePin(entry.validator)"
+                >{{ t("Remove") }}</AppButton
+              >
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in comparisonRows" :key="row.label">
+            <th scope="row">{{ row.label }}</th>
+            <td v-for="entry in compared" :key="entry.validator">
+              {{ row.value(entry) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <AppButton
+        v-else-if="compared.length"
+        variant="ghost"
+        size="sm"
+        :title="compared[0].validator"
+        @click="removePin(compared[0].validator)"
+      >
+        {{
+          t("Remove {name}", { name: compactIdentifier(compared[0].validator) })
+        }}
+      </AppButton>
+    </div>
+    <template v-if="validators.length && compared.length < 2">
       <div class="filters">
         <input
+          ref="search"
           v-model.trim="query"
           type="search"
           :aria-label="t('Search')"
@@ -35,6 +94,8 @@
         class="validator-list"
         role="listbox"
         aria-labelledby="validators-heading"
+        :aria-multiselectable="comparing"
+        :aria-describedby="comparing ? 'comparison-hint' : undefined"
       >
         <button
           v-for="entry in visible"
@@ -42,11 +103,15 @@
           type="button"
           class="validator-row"
           role="option"
-          :aria-selected="entry.validator === selected"
+          :aria-selected="
+            comparing
+              ? pins.includes(entry.validator)
+              : entry.validator === selected
+          "
           :disabled="disabled"
           @keydown.down.prevent="focusAdjacent($event, 1)"
           @keydown.up.prevent="focusAdjacent($event, -1)"
-          @click="emit('select', entry.validator)"
+          @click="choose(entry.validator)"
         >
           <span class="identity">
             <strong class="mono" :title="entry.validator">{{
@@ -109,7 +174,7 @@
         >{{ t("Load more") }}</AppButton
       >
     </template>
-    <p v-else class="empty">
+    <p v-else-if="!validators.length" class="empty">
       {{
         loading
           ? t("Refreshing…")
@@ -121,7 +186,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { AppButton } from "@/components/ui";
 import type { PublicLaneValidatorRecordView as Validator } from "@/types/iroha";
 import { useAppI18n } from "@/composables/useAppI18n";
@@ -162,6 +227,61 @@ const positionLabel = (entry: Validator) => {
   return xor(amount ?? "0");
 };
 
+// A comparison never emits a staking selection. Keep only IDs so a refresh
+// updates the terms in both columns, even across search filters.
+const comparing = ref(false);
+const pins = ref<string[]>([]);
+const comparison = ref<HTMLTableElement>();
+const search = ref<HTMLInputElement>();
+const compared = computed(() =>
+  pins.value.flatMap(
+    (id) => props.validators.find((v) => v.validator === id) ?? [],
+  ),
+);
+const comparisonRows = computed(() => [
+  { label: t("Status"), value: props.statusLabel },
+  {
+    label: t("Staking"),
+    value: (entry: Validator) =>
+      isOpen(entry) ? t("Accepting stake") : t("Not accepting stake"),
+  },
+  { label: t("Commission"), value: props.commissionLabel },
+  { label: t("Lane share"), value: props.laneShareLabel },
+  { label: t("Your stake"), value: positionLabel },
+  {
+    label: t("Total stake"),
+    value: (entry: Validator) => xor(entry.total_stake),
+  },
+  {
+    label: t("Self stake"),
+    value: (entry: Validator) => xor(entry.self_stake),
+  },
+]);
+const toggleComparison = () => {
+  comparing.value = !comparing.value;
+  pins.value = comparing.value && props.selected ? [props.selected] : [];
+};
+const removePin = async (id: string) => {
+  pins.value = pins.value.filter((pin) => pin !== id);
+  await nextTick();
+  search.value?.focus();
+};
+const choose = async (id: string) => {
+  if (!comparing.value) return emit("select", id);
+  if (pins.value.includes(id)) {
+    pins.value = pins.value.filter((pin) => pin !== id);
+    return;
+  }
+  pins.value.push(id);
+  await nextTick();
+  comparison.value?.focus();
+};
+watch([() => props.validators, () => props.available], () => {
+  if (!props.available || props.validators.length < 2) comparing.value = false;
+  pins.value = comparing.value
+    ? compared.value.map((entry) => entry.validator)
+    : [];
+});
 const activeCount = computed(
   () => props.validators.filter((v) => v.status.type === "Active").length,
 );
@@ -186,6 +306,42 @@ watch([query, openOnly], () => {
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
+}
+.comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+}
+.comparison p {
+  margin: 0;
+}
+.comparison table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.comparison :is(th, td) {
+  padding: 10px 4px;
+  text-align: end;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--panel-border);
+  overflow-wrap: anywhere;
+}
+.comparison th:first-child {
+  color: var(--iroha-muted);
+  text-align: start;
+  font-weight: 500;
+}
+.comparison bdi {
+  display: block;
+  margin-bottom: 4px;
+}
+.comparison :deep(.ui-button) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 header,
 .filters,
