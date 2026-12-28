@@ -85,6 +85,7 @@ const featureNames: EndpointFeature[] = [
   "assetTransfers",
   "kaigiMeetings",
   "governanceWrites",
+  "courtWrites",
   "stakingWrites",
   "subscriptionWrites",
   "soraCloudLeases",

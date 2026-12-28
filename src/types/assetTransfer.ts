@@ -1,12 +1,15 @@
-import type { TransactionSubmissionResult } from "./iroha";
+import type {
+  CancelTransactionReviewInput,
+  ConfirmTransactionReviewInput,
+  PendingTransactionReview,
+  TransactionReview,
+  TransactionReviewAmount,
+  TransactionReviewConfirmation,
+  TransactionReviewContext,
+} from "./transactionReview";
 
-export interface AssetTransferContext {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  networkPrefix: number;
-  accountId: string;
-}
+export type AssetTransferContext = TransactionReviewContext;
+export type AssetTransferAmount = TransactionReviewAmount;
 
 export interface PrepareAssetTransferInput extends AssetTransferContext {
   assetDefinitionId: string;
@@ -15,48 +18,18 @@ export interface PrepareAssetTransferInput extends AssetTransferContext {
   memo?: string;
 }
 
-export interface AssetTransferAmount {
-  assetDefinitionId: string;
-  maximumAmount: string;
-}
-
-export interface PreparedAssetTransfer {
-  reviewToken: string;
-  context: AssetTransferContext;
+type AssetTransferBody = {
   transfer: {
     destinationAccountId: string;
     assetDefinitionId: string;
     quantity: string;
     memo: string | null;
   };
-  feeLines: Array<AssetTransferAmount & { kind: "nexus" | "pipeline_gas" }>;
-  maximumDebits: AssetTransferAmount[];
-  observation: {
-    ledgerTimeMs: number;
-    nextBlockHeight: number;
-    routeDataspaceId: number;
-  };
-  /** Local wallet review deadline. Torii supplies no quote expiry. */
-  reviewExpiresAtMs: number;
-}
+};
 
-export interface ConfirmAssetTransferInput {
-  reviewToken: string;
-  expectedContext: AssetTransferContext;
-}
-
+export type PreparedAssetTransfer = TransactionReview<AssetTransferBody>;
+export type ConfirmAssetTransferInput = ConfirmTransactionReviewInput;
 export type AssetTransferConfirmation =
-  | { kind: "finalized"; result: TransactionSubmissionResult }
-  | { kind: "review_changed"; review: PreparedAssetTransfer }
-  | { kind: "pending"; transactionHash: string }
-  | { kind: "rejected"; transactionHash: string; message: string };
-
-export interface CancelAssetTransferInput {
-  /** Omit to cancel the current unsigned preparation, including a pending quote. */
-  reviewToken?: string;
-}
-
-export interface PendingAssetTransfer {
-  review: PreparedAssetTransfer;
-  transactionHash: string;
-}
+  TransactionReviewConfirmation<AssetTransferBody>;
+export type CancelAssetTransferInput = CancelTransactionReviewInput;
+export type PendingAssetTransfer = PendingTransactionReview<AssetTransferBody>;

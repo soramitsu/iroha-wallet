@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import {
   resolveCurrentIrohaSdkRoot,
   resolveIrohaSourceGitRevision,
@@ -10,6 +10,18 @@ import {
 const projectRoot = process.cwd();
 const sdkRoot = resolveCurrentIrohaSdkRoot({ projectRoot, log: () => {} });
 const expectedRevision = resolveIrohaSourceGitRevision({ sdkRoot });
+const manifest = JSON.parse(
+  readFileSync(
+    resolve(projectRoot, "dist/native/iroha_js_host.checksums.json"),
+    "utf8",
+  ),
+);
+const entry = manifest.entries?.[`${process.platform}-${process.arch}`];
+if (entry?.source_git_revision !== expectedRevision) {
+  throw new Error(
+    "The staged native binding and compiled Electron entries must use the same current Iroha revision.",
+  );
+}
 const compiledEntries = [
   resolve(projectRoot, "dist/main/index.mjs"),
   resolve(projectRoot, "dist/main/connectTransactionReviewWorker.mjs"),
@@ -51,6 +63,19 @@ for (const entry of compiledEntries) {
     );
   }
   for (const [path, source] of graph) {
+    // A bundled native.js must still find the verifier in its original SDK.
+    // A clean build skips that runtime step, so catch regressions here too.
+    if (source.includes("read-native-build-source-state.mjs")) {
+      const sdkModule = relative(
+        dirname(path),
+        resolve(sdkRoot, "dist/native.js"),
+      ).replaceAll("\\", "/");
+      if (!source.includes(sdkModule)) {
+        throw new Error(
+          `Compiled Electron module lost the sibling SDK verifier location: ${path}`,
+        );
+      }
+    }
     if (source.includes("__IROHA_NATIVE_SOURCE_GIT_REVISION__")) {
       throw new Error(
         `Compiled Electron module retains an unresolved Iroha source revision token: ${path}`,

@@ -1,6 +1,8 @@
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { defineConfig } from "electron-vite";
+import { normalizePath, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
+import { isolateNativeGitTransport } from "./scripts/iroha-native-git.mjs";
 import {
   buildIrohaSdkAliases,
   resolveCurrentIrohaSdkRoot,
@@ -11,6 +13,7 @@ import {
   resolveCurrentIrohaConnectWidgetRoot,
 } from "./scripts/iroha-connect-widget-current.mjs";
 
+isolateNativeGitTransport();
 const projectRoot = process.cwd();
 const resolveFromRoot = (...segments: string[]) =>
   resolve(projectRoot, ...segments);
@@ -20,6 +23,27 @@ const irohaSourceGitRevision = resolveIrohaSourceGitRevision({
 });
 const nativeSourceDefine = {
   __IROHA_NATIVE_SOURCE_GIT_REVISION__: JSON.stringify(irohaSourceGitRevision),
+};
+// The SDK locates its source verifier relative to native.js. In an unpackaged
+// Electron bundle import.meta.url normally points at the emitted chunk instead.
+// Preserve that one module's original URL so its dirty-tree checks run against
+// the same sibling used at build time. Packaged apps keep their asar location.
+const nativeSdkLocation = (output: "main" | "preload"): Plugin => {
+  const modulePath = resolve(irohaSdkRoot, "dist/native.js");
+  const source = normalizePath(
+    relative(resolveFromRoot("dist", output), modulePath),
+  );
+  return {
+    name: "wallet-native-sdk-location",
+    resolveImportMeta(property, { moduleId }) {
+      if (
+        property !== "url" ||
+        normalizePath(moduleId) !== normalizePath(modulePath)
+      )
+        return null;
+      return `(import.meta.url.includes(".asar/") ? import.meta.url : new URL(${JSON.stringify(source)}, import.meta.url).href)`;
+    },
+  };
 };
 const sharedAliases = [
   {
@@ -44,6 +68,7 @@ const rendererAliases = [
 export default defineConfig({
   main: {
     define: nativeSourceDefine,
+    plugins: [nativeSdkLocation("main")],
     resolve: {
       alias: sharedAliases,
     },
@@ -76,6 +101,7 @@ export default defineConfig({
       alias: sharedAliases,
     },
     plugins: [
+      nativeSdkLocation("preload"),
       {
         name: "wallet-native-preload-resolution",
         enforce: "post",

@@ -10,7 +10,7 @@
     "predev": "npm run prepare:sdk && node scripts/copy-iroha-native.mjs",
     "dev": "electron-vite dev",
     "prebuild": "npm run prepare:sdk",
-    "build": "npm run generate:i18n:runtime && electron-vite build && node scripts/verify-compiled-iroha-source-revision.mjs && node scripts/copy-iroha-native.mjs",
+    "build": "npm run generate:i18n:runtime && node scripts/copy-iroha-native.mjs && electron-vite build && node scripts/verify-current-iroha-native.mjs dist && node scripts/verify-compiled-iroha-source-revision.mjs",
     "build:release": "npm run verify && npm run build",
     "build:vpn:controllers": "node scripts/build-vpn-controllers.mjs",
     "build:vpn:linux-controller": "node scripts/build-vpn-controllers.mjs --platform linux",
@@ -39,11 +39,14 @@
     "verify:release": "npm run verify && npm run build",
     "verify:live": "npm run verify && npm run verify:live:taira",
     "verify:live:taira": "node scripts/e2e/taira-api-smoke.mjs",
+    "verify:live:taira:civic": "node scripts/e2e/taira-api-smoke.mjs --civic",
+    "verify:live:taira:referenda": "node scripts/e2e/taira-api-smoke.mjs --referenda",
     "verify:testnet:public": "node scripts/e2e/testnet-preflight.mjs",
     "verify:sora-cars-settlement": "node scripts/qualify-game-settlement-review.mjs",
     "e2e:explorer": "node scripts/e2e/taira-explorer-smoke.mjs",
     "e2e:wallet:local": "node scripts/e2e/wallet-local-smoke.mjs",
     "e2e:kaigi:local": "node scripts/e2e/kaigi-local-smoke.mjs",
+    "e2e:parliament:local": "node scripts/e2e/parliament-local-lifecycle.mjs",
     "postinstall": "node scripts/copy-iroha-native.mjs"
   },
   "dependencies": {

@@ -16,6 +16,7 @@ export type BoundedResponseOptions = Readonly<{
 export type BoundedJsonResponseOptions = BoundedResponseOptions &
   Readonly<{
     requireApplicationJson?: boolean;
+    reviver?: Parameters<typeof parseStrictJson>[2];
   }>;
 
 const requireOptions = <T extends BoundedResponseOptions>(options: T): T => {
@@ -97,5 +98,5 @@ export const readBoundedJsonResponse = async (
   if (!Buffer.from(serialized, "utf8").equals(bytes)) {
     throw new Error(`${options.label} JSON body is not canonical UTF-8.`);
   }
-  return parseStrictJson(serialized, options.label);
+  return parseStrictJson(serialized, options.label, options.reviver);
 };

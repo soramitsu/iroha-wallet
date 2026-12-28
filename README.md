@@ -70,13 +70,25 @@ selector, authentication, and response-bound contracts.
   transparent asset transfers, signed alias resolution, and the explorer's
   canonical account QR contract.
 - **IrohaConnect** — pair from a wallet-role link or QR. The wallet shows the SDK review before approval and checks it again before signing the payload hash. Signing requires the SDK to recognize and decode every instruction. A single game settlement the SDK reviews as `game_settlement` may use the larger execution-request frame; the SORA Cars game's current settlement layout is refused before consent. Raw-message requests use the account’s registered off-chain signing key and approved domain.
-- **Staking** — exact Nexus lifecycle v1 and public-lane validator, stake,
-  reward, bond, finalize, claim, and registration contracts. New unbond
-  scheduling stays disabled until Torii publishes a wallet-safe public policy
-  field; the wallet does not query operator configuration.
-- **Governance** — authenticated governance-capability inspection for the
-  current attempt-and-transition protocol. Removed proposal-era write flows are
-  not emulated.
+- **Staking → NPoS validators** — search the global validator set on public
+  lane 0, check the validator’s commission, then enter an XOR amount.
+  Review the prepared stake and maximum fees before signing. The wallet waits
+  for finalized block evidence. Staking also supports public-lane registration,
+  reward claims, and existing withdrawals. Direct registration requires a live
+  consensus key and authority over the peer or the `CanManagePeers` permission.
+  A commission of 0–10,000 basis points (0–100%) opens nominations. A blank commission
+  keeps the validator open to self-stake only.
+  Scheduling new unbonds stays disabled
+  until Torii publishes a wallet-safe public policy.
+- **SORA Parliament** — join with a refundable citizenship bond, top it up,
+  propose public questions, vote, strengthen an existing vote, and see the
+  recorded decision. Bond holds link to the questions that prevent withdrawal.
+  Members can respond to invitations, record an absence and endorse a public
+  finding. Private binding ballots remain unavailable.
+- **Courts** — open a marketplace escrow, accept a sale, report payment,
+  release or cancel it, and dispute a payment. Only a court member with
+  `CanResolveEscrowDispute` can see the docket and sign a ruling. The buyer and
+  seller receive the exact split on chain. Evidence files stay on the device.
 - **Kaigi** — transparent on-chain create/join/end instructions and
   authenticated, bounded signal polling. Every call starts with the microphone
   muted and the camera off, whether created, joined or resumed. Operator relay
@@ -122,25 +134,50 @@ Electron verifies both identity sources and stores a per-endpoint pin. The offic
 ## Read-only live contract gate
 
 Start with `npm run verify:testnet:public` for credential-free health, readiness,
-exact NetworkId, SCCP reads, and the advertised Kaigi/offline operation inventory.
+exact NetworkId, SCCP reads, and the advertised Parliament, Courts, Kaigi and
+offline operation inventory.
 This does not authorize writes or establish monetary readiness. See
 [testnet testing](docs/testnet-testing.md) for the current target and limits.
 
-The live gate validates the current OpenAPI inventory and governance contract.
-Governance reads are canonically authenticated, so provide a test wallet whose
-secret is authorized for this read-only check:
+For the six signed Parliament and Courts reads, use a registered TAIRA test
+wallet. Supply its canonical I105 account ID and Ed25519 key at runtime.
+The check verifies the endpoint identity, governance capabilities and advertised
+operations. It also checks the permission refusal for a non-member of the court.
 
 ```bash
 E2E_ACCOUNT_ID='<canonical-I105-account>' \
 E2E_PRIVATE_KEY_HEX='<ed25519-private-key-hex>' \
-npm run verify:live:taira
+npm run verify:live:taira:civic
 ```
+
+With the same account, run `npm run verify:live:taira:referenda` to require
+active citizen referenda and plain voting. This read-only check accepts an
+account that still needs citizenship. It fails on `FEATURE_NOT_ACTIVE` even
+when every route responds. It does not test escrow custody or submit a ballot.
+
+The full release check, `npm run verify:live:taira`, additionally checks SCCP,
+VPN and Explorer metrics. It requires an account with `CanReadAllLedgerData`.
 
 `E2E_TORII_URL` may select another reviewed deployment of the same exact
 network. The first-release live gate uses Ed25519 canonical authentication.
 
 The gate does not submit a transaction. Never place credentials in committed
 files or command output.
+
+## Local Parliament and Courts acceptance
+
+Build the wallet against the matching sibling SDK. Start the sibling
+`integration_tests` test `civic_lifecycle::wallet_localnet` with
+`IROHA_CIVIC_LOCALNET_DIR` set to a fresh, private directory (mode 0700).
+Run `npm run e2e:parliament:local` with the same directory in another terminal.
+The test publishes only the disposable account IDs for genesis. Four local
+validators supply the network identity and ledger data. A loopback proxy
+answers the normal TAIRA profile inside an isolated Electron test process.
+No public faucet or validator is needed.
+
+The test checks the approved fee and finalized transaction flow in the app.
+It writes screenshots and a JSON report under `output/e2e/parliament-local/`.
+The `stop` file in the shared directory ends the local network.
 
 ## Packaging
 

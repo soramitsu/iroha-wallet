@@ -1,5 +1,7 @@
 import { NetworkId } from "@iroha/iroha-js";
 import { normalizeEndpointUrl } from "../src/utils/endpoint";
+import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
+import { isAccountNotRegistered } from "./ledgerAccount";
 import { normalizeCanonicalAccountIdLiteral } from "./accountAddress";
 import {
   parseGovernanceCapabilitiesV1,
@@ -8,7 +10,7 @@ import {
 import { nodeFetch } from "./nodeFetch";
 import { buildSignedToriiRequest } from "./signedToriiRequest";
 
-/** The only governance route the wallet reads. Torii mounts it as a canonical-account route. */
+/** Torii requires canonical account authentication for governance capabilities. */
 export const GOVERNANCE_CAPABILITIES_PATH = "/v1/gov/capabilities";
 
 /**
@@ -60,6 +62,17 @@ export const fetchSignedGovernanceCapabilities = async (input: {
     { method: "GET", headers, redirect: "error" },
   );
   if (!response.ok) {
+    if (response.status === 403) {
+      const refusal = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (
+        isAccountNotRegistered({ status: response.status, code: refusal?.code })
+      ) {
+        throw accountNotOnLedgerError();
+      }
+    }
     throw await input.createRequestError(response);
   }
   const capabilities = parseGovernanceCapabilitiesV1(await response.json());

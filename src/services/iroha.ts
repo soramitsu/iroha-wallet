@@ -66,6 +66,25 @@ export const cancelAssetTransfer = (
   input: Parameters<IrohaBridge["cancelAssetTransfer"]>[0] = {},
 ) => bridge().cancelAssetTransfer(input);
 
+export const getCitizenshipRelease = forward(
+  (api) => api.getCitizenshipRelease,
+);
+export const listReferenda = forward((api) => api.listReferenda);
+export const listParliamentAttempts = forward(
+  (api) => api.listParliamentAttempts,
+);
+export const listEscrows = forward((api) => api.listEscrows);
+export const getEscrow = forward((api) => api.getEscrow);
+export const listCourtDisputes = forward((api) => api.listCourtDisputes);
+export const getPendingCivicAction = forward(
+  (api) => api.getPendingCivicAction,
+);
+export const prepareCivicAction = forward((api) => api.prepareCivicAction);
+export const confirmCivicAction = forward((api) => api.confirmCivicAction);
+export const cancelCivicAction = (
+  input: Parameters<IrohaBridge["cancelCivicAction"]>[0] = {},
+) => bridge().cancelCivicAction(input);
+
 export const setIrohaConnectContext = forward(
   (api) => api.setIrohaConnectContext,
 );
@@ -159,21 +178,9 @@ export const renewSoraCloudHfLease = forward(
 );
 export const getParameters = forward((api) => api.getParameters);
 
-export const bondPublicLaneStake = (
-  input: Parameters<IrohaBridge["bondPublicLaneStake"]>[0],
-) => bridge().bondPublicLaneStake(input);
-
-export const registerPublicLaneValidator = (
-  input: Parameters<IrohaBridge["registerPublicLaneValidator"]>[0],
-) => bridge().registerPublicLaneValidator(input);
-
-export const finalizePublicLaneUnbond = (
-  input: Parameters<IrohaBridge["finalizePublicLaneUnbond"]>[0],
-) => bridge().finalizePublicLaneUnbond(input);
-
-export const claimPublicLaneRewards = (
-  input: Parameters<IrohaBridge["claimPublicLaneRewards"]>[0],
-) => bridge().claimPublicLaneRewards(input);
+export const prepareStaking = forward((api) => api.prepareStaking);
+export const confirmStaking = forward((api) => api.confirmStaking);
+export const cancelStaking = forward((api) => api.cancelStaking);
 
 export const getOfflineWalletOriginal = forward(
   (api) => api.getOfflineWalletOriginal,

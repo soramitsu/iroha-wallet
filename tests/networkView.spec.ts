@@ -23,13 +23,11 @@ describe("NetworkView", () => {
     const links = wrapper.findAll(".network-hub-link");
     expect(links.map((link) => link.attributes("data-to"))).toEqual([
       "/explore",
-      "/governance",
       "/sccp",
       "/offline",
     ]);
     expect(links.map((link) => link.get(".network-hub-title").text())).toEqual([
       t("Explorer"),
-      t("Governance"),
       t("SCCP Bridge"),
       t("Offline"),
     ]);
@@ -37,7 +35,6 @@ describe("NetworkView", () => {
       links.map((link) => link.get(".network-hub-description").text()),
     ).toEqual([
       t("Explorer QR and network status"),
-      t("Read-only Parliament workspace"),
       t("Governed SCCP routes and committed cross-chain messages"),
       t("Offline evidence"),
     ]);

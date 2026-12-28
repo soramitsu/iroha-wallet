@@ -299,6 +299,17 @@ describe("canonically signed governance capabilities read", () => {
     },
   );
 
+  it("recognizes an unfunded wallet from the exact registration refusal", async () => {
+    const torii = await serve(() => ({
+      status: 403,
+      body: { code: "canonical_account_not_registered" },
+    }));
+    const { result, createRequestError } = read(torii.toriiUrl);
+    await expect(result).rejects.toThrow("ERR_ACCOUNT_NOT_ON_LEDGER");
+    expect(createRequestError).not.toHaveBeenCalled();
+    expect(torii.requests).toHaveLength(1);
+  });
+
   it("does not follow a redirect to another target", async () => {
     const torii = await serve((seen) =>
       seen.path === GOVERNANCE_CAPABILITIES_PATH

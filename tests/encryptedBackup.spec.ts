@@ -57,7 +57,7 @@ describe("encrypted wallet backup", () => {
     await expect(
       codec.decrypt(encryptedJson, "an incorrect horse battery password"),
     ).rejects.toThrow(BACKUP_DECRYPTION_ERROR);
-  }, 15000);
+  });
 
   it("uses fresh salt and IV on every export", async () => {
     const codec = cheapCodec();

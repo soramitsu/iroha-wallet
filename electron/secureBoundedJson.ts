@@ -348,10 +348,18 @@ class StrictJsonScanner {
   }
 }
 
-export const parseStrictJson = (serialized: string, label: string): unknown => {
+export const parseStrictJson = (
+  serialized: string,
+  label: string,
+  reviver?: (
+    key: string,
+    value: unknown,
+    context?: { source?: string },
+  ) => unknown,
+): unknown => {
   try {
     new StrictJsonScanner(serialized).scan();
-    return JSON.parse(serialized) as unknown;
+    return JSON.parse(serialized, reviver) as unknown;
   } catch (error) {
     throw new Error(
       `${label} is not unambiguous strict JSON: ${String(error)}`,

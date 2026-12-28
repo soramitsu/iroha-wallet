@@ -44,6 +44,7 @@ const endpointFeatures = (supported: boolean): EndpointFeatureMap => {
     "assetTransfers",
     "kaigiMeetings",
     "governanceWrites",
+    "courtWrites",
     "stakingWrites",
     "subscriptionWrites",
     "soraCloudLeases",
@@ -730,20 +731,23 @@ describe("SettingsView", () => {
     expect(localeValues).toContain("akk-Xsux");
     expect(localeSelect.attributes("aria-label")).toBe(t("Language"));
 
-    await localeSelect.setValue("ar-SA");
-    await vi.waitFor(() => expect(localeStore.current).toBe("ar-SA"));
+    const selectLanguage = async (locale: typeof localeStore.current) => {
+      await localeSelect.setValue(locale);
+      await vi.dynamicImportSettled();
+      expect(localeStore.current).toBe(locale);
+    };
+
+    await selectLanguage("ar-SA");
     expect(localStorage.getItem("iroha-demo:locale")).toBe("ar-SA");
     expect(document.documentElement.getAttribute("lang")).toBe("ar-SA");
     expect(document.documentElement.getAttribute("dir")).toBe("rtl");
 
-    await localeSelect.setValue("de-DE");
-    await vi.waitFor(() => expect(localeStore.current).toBe("de-DE"));
+    await selectLanguage("de-DE");
     expect(localStorage.getItem("iroha-demo:locale")).toBe("de-DE");
     expect(document.documentElement.getAttribute("dir")).toBe("ltr");
 
     for (const locale of ["egy-Egyp", "akk-Xsux"] as const) {
-      await localeSelect.setValue(locale);
-      await vi.waitFor(() => expect(localeStore.current).toBe(locale));
+      await selectLanguage(locale);
       expect(localStorage.getItem("iroha-demo:locale")).toBe(locale);
       expect(document.documentElement.getAttribute("lang")).toBe(locale);
       expect(localeSelect.attributes("aria-label")).toBe(
@@ -801,8 +805,6 @@ describe("SettingsView", () => {
     );
     expect(link.attributes("to")).toBe("/network");
     expect(link.text()).toContain(t("Network details"));
-    expect(link.text()).toContain(
-      t("Explorer, governance, bridge, and offline status"),
-    );
+    expect(link.text()).toContain(t("Explorer, bridge, and offline status"));
   });
 });

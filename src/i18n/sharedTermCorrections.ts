@@ -11,25 +11,48 @@ import type { SupportedLocale } from "@/i18n/messages";
  * authoritative, so ja-JP lists only the keys that table does not cover.
  */
 export const SHARED_TERM_CORRECTION_KEYS = [
+  "{label} must be greater than zero.",
+  "Abstain",
   "Action failed.",
   "Active",
+  "Active session context mismatch",
   "Amount exceeds available {label} ({amount} {symbol}).",
   "Asset",
+  "Aye",
+  "Back",
+  "Block height",
+  "Cancel",
+  "Close",
+  "Closed proposal inventory",
   "Connection error",
   "Endpoint",
+  "Exact Torii routes",
+  "Expired",
   "Fee",
+  "Governance capabilities are unavailable.",
+  "Governance NetworkId does not match the active wallet connection.",
+  "I105 prefix",
+  "Invitation",
   "Lane",
   "Load more",
+  "Loading…",
+  "Maximum network fee",
+  "Nay",
   "None",
+  "Parliament bodies",
+  "Receive",
   "Refresh",
   "Refreshing…",
+  "Rejected",
+  "Review",
   "Set up network and wallet first.",
+  "Technical details",
   "Unavailable",
   "Unknown",
   "Validators",
   "Wait for endpoint capability inspection to finish.",
   "Writes are blocked until the endpoint identity is verified.",
-  "{label} must be greater than zero.",
+  "You",
 ] as const;
 
 type SharedTermKey = (typeof SHARED_TERM_CORRECTION_KEYS)[number];
@@ -61,6 +84,12 @@ const MODERN_TRANSLATIONS = {
       "عمليات الكتابة محظورة حتى يتم التحقق من هوية نقطة الاتصال.",
     "{label} must be greater than zero.":
       "يجب أن تكون قيمة {label} أكبر من الصفر.",
+    Close: "إغلاق",
+    "Loading…": "جارٍ التحميل…",
+    "I105 prefix": "بادئة I105",
+    "Governance NetworkId does not match the active wallet connection.":
+      "لا يتطابق معرّف شبكة الحوكمة NetworkId مع اتصال المحفظة النشط.",
+    "Governance capabilities are unavailable.": "إمكانات الحوكمة غير متاحة.",
   },
   "az-AZ": {
     "Connection error": "Bağlantı xətası",
@@ -86,6 +115,18 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Son nöqtənin kimliyi təsdiqlənənə qədər yazma əməliyyatları bloklanır.",
     "{label} must be greater than zero.": "{label} sıfırdan böyük olmalıdır.",
+    "Maximum network fee": "Maksimum şəbəkə haqqı",
+    Cancel: "Ləğv edin",
+    Review: "Yoxlayın",
+    Close: "Bağlayın",
+    "Parliament bodies": "Parlament qurumları",
+    "Exact Torii routes": "Dəqiq Torii marşrutları",
+    Invitation: "Dəvət",
+    Expired: "Müddəti bitib",
+    "Governance NetworkId does not match the active wallet connection.":
+      "İdarəetmə üçün NetworkId aktiv pul kisəsi bağlantısı ilə uyğun gəlmir.",
+    "Governance capabilities are unavailable.":
+      "İdarəetmə imkanları mövcud deyil.",
   },
   "ca-ES": {
     "Connection error": "Error de connexió",
@@ -112,6 +153,17 @@ const MODERN_TRANSLATIONS = {
       "Les operacions d’escriptura estan bloquejades fins que es verifiqui la identitat del punt d’accés.",
     "{label} must be greater than zero.":
       "El valor del camp «{label}» ha de ser superior a zero.",
+    Review: "Revisa",
+    Back: "Torna enrere",
+    Close: "Tanca",
+    "Loading…": "S’està carregant…",
+    "Parliament bodies": "Òrgans del Parlament",
+    "Closed proposal inventory": "Inventari tancat de propostes",
+    "I105 prefix": "Prefix I105",
+    "Governance NetworkId does not match the active wallet connection.":
+      "El NetworkId de governança no coincideix amb la connexió activa de la cartera.",
+    "Active session context mismatch":
+      "Discordança en el context de la sessió activa",
   },
   "cs-CZ": {
     "Connection error": "Chyba připojení",
@@ -137,6 +189,17 @@ const MODERN_TRANSLATIONS = {
       "Operace zápisu jsou blokovány, dokud nebude ověřena identita koncového bodu.",
     "{label} must be greater than zero.":
       "Hodnota pole „{label}“ musí být větší než nula.",
+    Review: "Zkontrolovat",
+    Back: "Zpátky",
+    Close: "Zavřít",
+    "Closed proposal inventory": "Seznam uzavřených návrhů",
+    "Exact Torii routes": "Přesné trasy Torii",
+    "Block height": "Výška bloku",
+    "I105 prefix": "Prefix I105",
+    Expired: "Platnost vypršela",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId pro správu sítě neodpovídá aktivnímu připojení peněženky.",
+    "Active session context mismatch": "Nesoulad kontextu aktivní relace",
   },
   "de-DE": {
     "Connection error": "Verbindungsfehler",
@@ -163,6 +226,16 @@ const MODERN_TRANSLATIONS = {
       "Schreiboperationen sind blockiert, bis die Identität des Endpunkts verifiziert ist.",
     "{label} must be greater than zero.":
       "Der Wert für „{label}“ muss größer als null sein.",
+    Cancel: "Abbrechen",
+    Back: "Zurück",
+    Abstain: "Enthaltung",
+    "Parliament bodies": "Parlamentsgremien",
+    "Closed proposal inventory": "Verzeichnis abgeschlossener Vorschläge",
+    "Exact Torii routes": "Genaue Torii-Routen",
+    "Active session context mismatch":
+      "Kontext der aktiven Sitzung stimmt nicht überein",
+    "Governance capabilities are unavailable.":
+      "Governance-Funktionen sind nicht verfügbar.",
   },
   "es-ES": {
     "Connection error": "Error de conexión",
@@ -189,6 +262,15 @@ const MODERN_TRANSLATIONS = {
       "Las operaciones de escritura están bloqueadas hasta que se verifique la identidad del punto de acceso.",
     "{label} must be greater than zero.":
       "El valor del campo «{label}» debe ser mayor que cero.",
+    Cancel: "Cancelar",
+    Review: "Revisar",
+    Back: "Volver",
+    Close: "Cerrar",
+    "Parliament bodies": "Órganos del Parlamento",
+    "Block height": "Altura del bloque",
+    "I105 prefix": "Prefijo I105",
+    "Governance NetworkId does not match the active wallet connection.":
+      "El NetworkId de gobernanza no coincide con la conexión activa de la cartera.",
   },
   "fa-IR": {
     "Connection error": "خطای اتصال",
@@ -213,6 +295,11 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "تا زمان تأیید هویت نقطه پایانی، عملیات نوشتن مجاز نیست.",
     "{label} must be greater than zero.": "{label} باید بیشتر از صفر باشد.",
+    Close: "بستن",
+    "Closed proposal inventory": "فهرست پیشنهادهای بسته‌شده",
+    "I105 prefix": "پیشوند I105",
+    "Governance NetworkId does not match the active wallet connection.":
+      "شناسهٔ شبکهٔ حاکمیت (NetworkId) با اتصال فعال کیف پول مطابقت ندارد.",
   },
   "fi-FI": {
     "Connection error": "Yhteysvirhe",
@@ -238,6 +325,23 @@ const MODERN_TRANSLATIONS = {
       "Kirjoitusoperaatiot on estetty, kunnes päätepisteen identiteetti on varmennettu.",
     "{label} must be greater than zero.":
       "{label}: arvon on oltava suurempi kuin nolla.",
+    Cancel: "Peruuta",
+    Review: "Tarkista",
+    Back: "Takaisin",
+    Close: "Sulje",
+    Abstain: "Pidättäydyn",
+    "Parliament bodies": "Parlamentin toimielimet",
+    "Closed proposal inventory": "Päättyneiden ehdotusten luettelo",
+    "Exact Torii routes": "Tarkat Torii-reitit",
+    "Block height": "Lohkokorkeus",
+    "I105 prefix": "I105-etuliite",
+    Expired: "Vanhentunut",
+    "Governance NetworkId does not match the active wallet connection.":
+      "Hallinnoinnin NetworkId ei vastaa aktiivista lompakkoyhteyttä.",
+    "Active session context mismatch":
+      "Aktiivisen istunnon konteksti ei täsmää",
+    "Governance capabilities are unavailable.":
+      "Hallinnointitoiminnot eivät ole käytettävissä.",
   },
   "fr-FR": {
     "Connection error": "Erreur de connexion",
@@ -264,6 +368,13 @@ const MODERN_TRANSLATIONS = {
       "Les opérations d’écriture sont bloquées tant que l’identité du point d’accès n’a pas été vérifiée.",
     "{label} must be greater than zero.":
       "La valeur du champ « {label} » doit être supérieure à zéro.",
+    Review: "Vérifier",
+    Close: "Fermer",
+    Abstain: "S’abstenir",
+    "Parliament bodies": "Instances du Parlement",
+    Expired: "Expiré",
+    "Governance NetworkId does not match the active wallet connection.":
+      "Le NetworkId de gouvernance ne correspond pas à la connexion active du portefeuille.",
   },
   "he-IL": {
     "Connection error": "שגיאת חיבור",
@@ -289,6 +400,17 @@ const MODERN_TRANSLATIONS = {
       "פעולות הכתיבה חסומות עד לאימות זהות נקודת הקצה.",
     "{label} must be greater than zero.":
       "הערך בשדה {label} חייב להיות גדול מאפס.",
+    Review: "בדיקה",
+    Close: "סגירה",
+    You: "אתה",
+    "Parliament bodies": "גופי הפרלמנט",
+    "Closed proposal inventory": "רשימת ההצעות שנסגרו",
+    "Block height": "גובה הבלוק",
+    "I105 prefix": "קידומת I105",
+    Expired: "פג התוקף",
+    "Governance NetworkId does not match the active wallet connection.":
+      "מזהה רשת הממשל (NetworkId) אינו תואם לחיבור הפעיל של הארנק.",
+    "Active session context mismatch": "אי־התאמה בהקשר של ההפעלה הפעילה",
   },
   "hi-IN": {
     "Connection error": "कनेक्शन में त्रुटि",
@@ -313,6 +435,8 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "एंडपॉइंट की पहचान सत्यापित होने तक राइट ऑपरेशन की अनुमति नहीं है।",
     "{label} must be greater than zero.": "{label} शून्य से अधिक होनी चाहिए।",
+    Close: "बंद करें",
+    Abstain: "मत देने से विरत रहें",
   },
   "hu-HU": {
     "Connection error": "Kapcsolati hiba",
@@ -339,6 +463,22 @@ const MODERN_TRANSLATIONS = {
       "Az írási műveletek a végpont azonosságának igazolásáig tiltva vannak.",
     "{label} must be greater than zero.":
       "{label}: az értéknek nullánál nagyobbnak kell lennie.",
+    Cancel: "Mégse",
+    Review: "Ellenőrzés",
+    Back: "Vissza",
+    Close: "Bezárás",
+    Abstain: "Tartózkodom",
+    "Parliament bodies": "Parlamenti testületek",
+    "Closed proposal inventory": "Lezárt javaslatok listája",
+    "Exact Torii routes": "Pontos Torii-útvonalak",
+    "I105 prefix": "I105-előtag",
+    Expired: "Lejárt",
+    "Governance NetworkId does not match the active wallet connection.":
+      "Az irányítási NetworkId nem egyezik az aktív tárcakapcsolattal.",
+    "Active session context mismatch":
+      "Az aktív munkamenet kontextusa nem egyezik",
+    "Governance capabilities are unavailable.":
+      "Az irányítási funkciók nem érhetők el.",
   },
   "id-ID": {
     "Connection error": "Kesalahan koneksi",
@@ -364,6 +504,19 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Operasi tulis diblokir hingga identitas endpoint terverifikasi.",
     "{label} must be greater than zero.": "{label} harus lebih besar dari nol.",
+    Review: "Tinjau",
+    Close: "Tutup",
+    Aye: "Setuju",
+    Nay: "Tidak setuju",
+    Abstain: "Netral",
+    "Parliament bodies": "Badan Parlemen",
+    "Closed proposal inventory": "Daftar usulan yang telah ditutup",
+    "I105 prefix": "Prefiks I105",
+    Expired: "Kedaluwarsa",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId tata kelola tidak cocok dengan koneksi dompet yang aktif.",
+    "Governance capabilities are unavailable.":
+      "Fitur tata kelola tidak tersedia.",
   },
   "it-IT": {
     "Connection error": "Errore di connessione",
@@ -390,6 +543,14 @@ const MODERN_TRANSLATIONS = {
       "Le operazioni di scrittura sono bloccate finché l’identità dell’endpoint non viene verificata.",
     "{label} must be greater than zero.":
       "Il valore del campo «{label}» deve essere maggiore di zero.",
+    Review: "Verifica",
+    Close: "Chiudi",
+    "Parliament bodies": "Organi del Parlamento",
+    "Exact Torii routes": "Percorsi esatti di Torii",
+    "Governance NetworkId does not match the active wallet connection.":
+      "Il NetworkId di governance non corrisponde alla connessione attiva del portafoglio.",
+    "Active session context mismatch":
+      "Mancata corrispondenza del contesto della sessione attiva",
   },
   "ja-JP": {
     "Connection error": "接続エラー",
@@ -404,6 +565,12 @@ const MODERN_TRANSLATIONS = {
       "先にネットワークとウォレットを設定してください。",
     Unknown: "不明",
     Validators: "バリデーター",
+    "Closed proposal inventory": "終了した提案の一覧",
+    "I105 prefix": "I105接頭辞",
+    "Governance NetworkId does not match the active wallet connection.":
+      "ガバナンスのNetworkIdが現在のウォレット接続と一致しません。",
+    "Governance capabilities are unavailable.":
+      "ガバナンス機能を利用できません。",
   },
   "ko-KR": {
     "Connection error": "연결 오류",
@@ -428,6 +595,17 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "엔드포인트의 식별 정보가 검증될 때까지 쓰기 작업이 차단됩니다.",
     "{label} must be greater than zero.": "{label} 값은 0보다 커야 합니다.",
+    Back: "뒤로",
+    Close: "닫기",
+    "Closed proposal inventory": "종료된 제안 목록",
+    "Exact Torii routes": "정확한 Torii 경로",
+    "Block height": "블록 높이",
+    "I105 prefix": "I105 접두사",
+    "Governance NetworkId does not match the active wallet connection.":
+      "거버넌스 NetworkId가 현재 지갑 연결과 일치하지 않습니다.",
+    "Active session context mismatch": "활성 세션 컨텍스트 불일치",
+    "Governance capabilities are unavailable.":
+      "거버넌스 기능을 사용할 수 없습니다.",
   },
   "ms-MY": {
     "Connection error": "Ralat sambungan",
@@ -454,6 +632,16 @@ const MODERN_TRANSLATIONS = {
       "Operasi tulis disekat sehingga identiti titik akhir disahkan.",
     "{label} must be greater than zero.":
       "{label} mestilah lebih besar daripada sifar.",
+    Review: "Semak",
+    Close: "Tutup",
+    Aye: "Setuju",
+    Nay: "Tidak setuju",
+    Abstain: "Berkecuali",
+    Expired: "Tamat tempoh",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId tadbir urus tidak sepadan dengan sambungan dompet yang aktif.",
+    "Governance capabilities are unavailable.":
+      "Keupayaan tadbir urus tidak tersedia.",
   },
   "nb-NO": {
     "Connection error": "Tilkoblingsfeil",
@@ -478,6 +666,18 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Skriveoperasjoner er blokkert til endepunktets identitet er verifisert.",
     "{label} must be greater than zero.": "{label} må være større enn null.",
+    Cancel: "Avbryt",
+    Review: "Kontroller",
+    Close: "Lukk",
+    "Closed proposal inventory": "Oversikt over avsluttede forslag",
+    "Block height": "Blokkhøyde",
+    Expired: "Utløpt",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId for styring samsvarer ikke med den aktive lommeboktilkoblingen.",
+    "Active session context mismatch":
+      "Konteksten for den aktive sesjonen samsvarer ikke",
+    "Governance capabilities are unavailable.":
+      "Styringsfunksjonene er ikke tilgjengelige.",
   },
   "nl-NL": {
     "Connection error": "Verbindingsfout",
@@ -504,6 +704,21 @@ const MODERN_TRANSLATIONS = {
       "Schrijfbewerkingen zijn geblokkeerd totdat de identiteit van het eindpunt is geverifieerd.",
     "{label} must be greater than zero.":
       "De waarde voor ‘{label}’ moet groter zijn dan nul.",
+    Cancel: "Annuleren",
+    Review: "Controleren",
+    Back: "Terug",
+    Close: "Sluiten",
+    "Parliament bodies": "Organen van het parlement",
+    "Closed proposal inventory": "Overzicht van afgesloten voorstellen",
+    "Exact Torii routes": "Exacte Torii-routes",
+    "Block height": "Blokhoogte",
+    "I105 prefix": "I105-voorvoegsel",
+    "Governance NetworkId does not match the active wallet connection.":
+      "De governance-NetworkId komt niet overeen met de actieve portemonneeverbinding.",
+    "Active session context mismatch":
+      "Context van de actieve sessie komt niet overeen",
+    "Governance capabilities are unavailable.":
+      "Bestuursfuncties zijn niet beschikbaar.",
   },
   "pl-PL": {
     "Connection error": "Błąd połączenia",
@@ -529,6 +744,17 @@ const MODERN_TRANSLATIONS = {
       "Operacje zapisu są zablokowane do czasu potwierdzenia tożsamości punktu końcowego.",
     "{label} must be greater than zero.":
       "Wartość pola „{label}” musi być większa od zera.",
+    Cancel: "Anuluj",
+    Review: "Sprawdź",
+    Back: "Wstecz",
+    Close: "Zamknij",
+    "Closed proposal inventory": "Lista zamkniętych propozycji",
+    "Exact Torii routes": "Dokładne trasy Torii",
+    "Block height": "Wysokość bloku",
+    "I105 prefix": "Prefiks I105",
+    Expired: "Termin ważności upłynął",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId zarządzania siecią nie odpowiada aktywnemu połączeniu portfela.",
   },
   "pt-PT": {
     "Connection error": "Erro de ligação",
@@ -555,6 +781,14 @@ const MODERN_TRANSLATIONS = {
       "As operações de escrita estão bloqueadas até que a identidade do ponto de acesso seja verificada.",
     "{label} must be greater than zero.":
       "O valor do campo «{label}» tem de ser superior a zero.",
+    Review: "Verificar",
+    Back: "Voltar",
+    Close: "Fechar",
+    You: "Você",
+    "Parliament bodies": "Órgãos do Parlamento",
+    "Exact Torii routes": "Rotas exatas de Torii",
+    "Governance NetworkId does not match the active wallet connection.":
+      "O NetworkId de governação não corresponde à ligação ativa da carteira.",
   },
   "ru-RU": {
     "Connection error": "Ошибка подключения",
@@ -580,6 +814,13 @@ const MODERN_TRANSLATIONS = {
       "Операции записи заблокированы до подтверждения подлинности конечной точки.",
     "{label} must be greater than zero.":
       "Значение поля «{label}» должно быть больше нуля.",
+    Review: "Проверить",
+    Close: "Закрыть",
+    "Closed proposal inventory": "Список закрытых предложений",
+    Expired: "Срок действия истёк",
+    Rejected: "Отклонено",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId управления сетью не соответствует активному подключению кошелька.",
   },
   "sl-SI": {
     "Connection error": "Napaka pri povezavi",
@@ -605,6 +846,17 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Oddaja transakcij je onemogočena, dokler identiteta končne točke ni preverjena.",
     "{label} must be greater than zero.": "{label} mora biti večji od nič.",
+    Cancel: "Prekličite",
+    Review: "Preverite",
+    Back: "Nazaj",
+    Close: "Zaprite",
+    "Loading…": "Nalaganje…",
+    "Closed proposal inventory": "Seznam zaključenih predlogov",
+    "Block height": "Višina bloka",
+    Invitation: "Vabilo",
+    Expired: "Veljavnost je potekla",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId za upravljanje omrežja se ne ujema z aktivno povezavo denarnice.",
   },
   "sr-RS": {
     "Connection error": "Грешка при повезивању",
@@ -630,6 +882,22 @@ const MODERN_TRANSLATIONS = {
       "Операције уписа су блокиране док се не потврди идентитет приступне тачке.",
     "{label} must be greater than zero.":
       "Вредност поља „{label}“ мора бити већа од нуле.",
+    Cancel: "Откажите",
+    Close: "Затворите",
+    "Technical details": "Технички детаљи",
+    Aye: "За",
+    Nay: "Против",
+    "Parliament bodies": "Тела Парламента",
+    "Closed proposal inventory": "Списак затворених предлога",
+    "Exact Torii routes": "Тачне Torii путање",
+    "Block height": "Висина блока",
+    Invitation: "Позив",
+    Expired: "Истекло",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId за управљање не одговара активној вези новчаника.",
+    "Active session context mismatch": "Неслагање контекста активне сесије",
+    "Governance capabilities are unavailable.":
+      "Функције управљања нису доступне.",
   },
   "tr-TR": {
     "Connection error": "Bağlantı hatası",
@@ -654,6 +922,15 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Uç noktanın kimliği doğrulanana kadar yazma işlemleri engellenir.",
     "{label} must be greater than zero.": "{label} sıfırdan büyük olmalıdır.",
+    Review: "İnceleyin",
+    Close: "Kapatın",
+    "Parliament bodies": "Parlamento kurulları",
+    "Closed proposal inventory": "Kapanmış öneriler envanteri",
+    "Exact Torii routes": "Tam Torii rotaları",
+    "I105 prefix": "I105 ön eki",
+    Expired: "Süresi doldu",
+    "Governance NetworkId does not match the active wallet connection.":
+      "Yönetim NetworkId değeri etkin cüzdan bağlantısıyla eşleşmiyor.",
   },
   "uk-UA": {
     "Connection error": "Помилка з’єднання",
@@ -680,6 +957,19 @@ const MODERN_TRANSLATIONS = {
       "Операції запису заблоковано до підтвердження автентичності кінцевої точки.",
     "{label} must be greater than zero.":
       "Значення поля «{label}» має бути більшим за нуль.",
+    Cancel: "Скасувати",
+    Review: "Перевірити",
+    Close: "Закрити",
+    "Parliament bodies": "Органи парламенту",
+    "Closed proposal inventory": "Перелік закритих пропозицій",
+    "I105 prefix": "Префікс I105",
+    Expired: "Строк дії минув",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId управління мережею не відповідає активному підключенню гаманця.",
+    "Active session context mismatch":
+      "Невідповідність контексту активного сеансу",
+    "Governance capabilities are unavailable.":
+      "Функції управління недоступні.",
   },
   "ur-PK": {
     "Connection error": "کنکشن میں خرابی",
@@ -704,6 +994,12 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "اینڈ پوائنٹ کی شناخت کی تصدیق ہونے تک رائٹ آپریشنز کی اجازت نہیں ہے۔",
     "{label} must be greater than zero.": "{label} صفر سے زیادہ ہونی چاہیے۔",
+    Close: "بند کریں",
+    Abstain: "ووٹ دینے سے گریز کریں",
+    "Closed proposal inventory": "بند تجاویز کی فہرست",
+    "Block height": "بلاک کی اونچائی",
+    "Governance NetworkId does not match the active wallet connection.":
+      "گورننس کا NetworkId والیٹ کے فعال کنکشن سے مطابقت نہیں رکھتا۔",
   },
   "vi-VN": {
     "Connection error": "Lỗi kết nối",
@@ -728,6 +1024,20 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "Các thao tác ghi bị chặn cho đến khi danh tính của điểm cuối được xác minh.",
     "{label} must be greater than zero.": "{label} phải lớn hơn 0.",
+    Cancel: "Hủy",
+    Review: "Kiểm tra",
+    Close: "Đóng",
+    Aye: "Tán thành",
+    Nay: "Phản đối",
+    "Parliament bodies": "Các cơ quan của Nghị viện",
+    "Closed proposal inventory": "Danh sách đề xuất đã kết thúc",
+    "Exact Torii routes": "Đường dẫn Torii chính xác",
+    "I105 prefix": "Tiền tố I105",
+    Expired: "Hết hạn",
+    "Governance NetworkId does not match the active wallet connection.":
+      "NetworkId quản trị không khớp với kết nối ví hiện tại.",
+    "Governance capabilities are unavailable.":
+      "Không thể sử dụng các tính năng quản trị.",
   },
   "zh-CN": {
     "Connection error": "连接错误",
@@ -752,6 +1062,15 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "端点身份通过验证前，无法执行写入操作。",
     "{label} must be greater than zero.": "{label} 必须大于 0。",
+    Close: "关闭",
+    Receive: "收款",
+    "Closed proposal inventory": "已结束提案列表",
+    "Exact Torii routes": "Torii 的确切路由",
+    "I105 prefix": "I105 前缀",
+    "Governance NetworkId does not match the active wallet connection.":
+      "治理 NetworkId 与当前钱包连接不匹配。",
+    "Active session context mismatch": "当前会话上下文不匹配",
+    "Governance capabilities are unavailable.": "治理功能不可用。",
   },
   "zh-TW": {
     "Connection error": "連線錯誤",
@@ -776,6 +1095,16 @@ const MODERN_TRANSLATIONS = {
     "Writes are blocked until the endpoint identity is verified.":
       "端點身分通過驗證前，無法執行寫入操作。",
     "{label} must be greater than zero.": "{label} 必須大於 0。",
+    Close: "關閉",
+    Aye: "贊成",
+    Nay: "反對",
+    "Closed proposal inventory": "已結束提案清單",
+    "Exact Torii routes": "Torii 的確切路由",
+    "I105 prefix": "I105 前綴",
+    "Governance NetworkId does not match the active wallet connection.":
+      "治理 NetworkId 與目前錢包連線不符。",
+    "Active session context mismatch": "目前工作階段的上下文不符",
+    "Governance capabilities are unavailable.": "無法使用治理功能。",
   },
 } satisfies Record<ModernLocale, SharedTermTable>;
 

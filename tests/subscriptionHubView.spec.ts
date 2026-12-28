@@ -137,6 +137,7 @@ const mountView = async (
         assetTransfers: feature(true),
         kaigiMeetings: feature(true),
         governanceWrites: feature(true),
+        courtWrites: feature(true),
         stakingWrites: feature(true),
         subscriptionWrites: {
           supported: missingOperations.length === 0,

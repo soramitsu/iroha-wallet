@@ -13,6 +13,7 @@ export type EndpointFeature =
   | "assetTransfers"
   | "kaigiMeetings"
   | "governanceWrites"
+  | "courtWrites"
   | "stakingWrites"
   | "subscriptionWrites"
   | "soraCloudLeases"

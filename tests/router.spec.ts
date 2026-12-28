@@ -126,7 +126,7 @@ describe("router guard", () => {
   });
 
   it("exposes one metadata-backed source for grouped navigation", () => {
-    const labelsFor = (group: "daily" | "grow" | "services") =>
+    const labelsFor = (group: "daily" | "grow" | "civic" | "services") =>
       APP_NAV_ITEMS.filter(
         (item) => item.navPlacement === "primary" && item.navGroup === group,
       )
@@ -135,6 +135,7 @@ describe("router guard", () => {
 
     expect(labelsFor("daily")).toEqual(["Wallet", "Send", "Receive", "Kaigi"]);
     expect(labelsFor("grow")).toEqual(["Staking", "Subscriptions"]);
+    expect(labelsFor("civic")).toEqual(["Parliament", "Courts"]);
     expect(labelsFor("services")).toEqual(["Stats", "SoraCloud", "VPN"]);
     expect(
       APP_NAV_ITEMS.filter((item) => item.navPlacement === "footer")
@@ -176,7 +177,7 @@ describe("router guard", () => {
       expect(Number.isSafeInteger(item.navOrder)).toBe(true);
       expect(item.navOrder).toBeGreaterThan(0);
       if (item.navPlacement === "primary") {
-        expect(["daily", "grow", "services"]).toContain(item.navGroup);
+        expect(["daily", "grow", "civic", "services"]).toContain(item.navGroup);
         expect(item.requiresAccount).toBe(true);
       } else if (item.navPlacement === "footer") {
         expect(item.navGroup).toBe("system");
@@ -204,6 +205,15 @@ describe("router guard", () => {
     }
   });
 
+  it("opens the NPoS validator directory as an account-protected child of Staking", async () => {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(savedSession));
+    await router.push("/staking/validators");
+    expect(router.currentRoute.value).toMatchObject({
+      path: "/staking/validators",
+      meta: { requiresAccount: true, navParent: "/staking", navGroup: "grow" },
+    });
+  });
+
   it("moves read-only protocol dashboards behind the Settings Network hub", () => {
     const item = (path: string) =>
       APP_NAV_ITEMS.find((candidate) => candidate.to === path);
@@ -220,8 +230,8 @@ describe("router guard", () => {
       APP_NAV_ITEMS.filter((candidate) => candidate.navParent === "/network")
         .sort((left, right) => left.navOrder - right.navOrder)
         .map((candidate) => candidate.to),
-    ).toEqual(["/explore", "/governance", "/sccp", "/offline"]);
-    for (const path of ["/explore", "/governance", "/sccp", "/offline"]) {
+    ).toEqual(["/explore", "/sccp", "/offline"]);
+    for (const path of ["/explore", "/sccp", "/offline"]) {
       expect(item(path)?.navPlacement, path).toBe("hidden");
     }
     expect(item("/settings")?.subtitleKey).toBe(
@@ -229,13 +239,14 @@ describe("router guard", () => {
     );
   });
 
-  it("keeps hidden network pages routable for a saved wallet", async () => {
+  it("keeps network and civic pages routable for a saved wallet", async () => {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(savedSession));
 
     for (const path of [
       "/network",
       "/explore",
       "/governance",
+      "/courts",
       "/sccp",
       "/offline",
     ]) {
@@ -249,7 +260,9 @@ describe("router guard", () => {
     const subtitleFor = (path: string) =>
       APP_NAV_ITEMS.find((item) => item.to === path)?.subtitleKey;
 
-    expect(subtitleFor("/governance")).toBe("Read-only Parliament workspace");
+    expect(subtitleFor("/governance")).toBe(
+      "Citizenship, public votes, and your duties",
+    );
     expect(subtitleFor("/offline")).toBe("Offline evidence");
     expect(subtitleFor("/receive")).toBe("Receive funds");
   });

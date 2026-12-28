@@ -121,10 +121,15 @@
   text-transform: none;
 }
 
-:root[dir="rtl"] .nav-caret,
+/* The caret is drawn with the inline-end border, which is the left one here. */
 :root[dir="rtl"] .ui-disclosure-caret,
 :root[dir="rtl"] .technical-details > summary::after {
-  transform: scaleX(-1) rotate(45deg);
+  transform: rotate(-45deg);
+}
+
+:root[dir="rtl"] .ui-disclosure[open] .ui-disclosure-caret,
+:root[dir="rtl"] .technical-details[open] > summary::after {
+  transform: rotate(135deg);
 }
 
 @media (prefers-reduced-motion: reduce) {

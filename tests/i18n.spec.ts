@@ -33,6 +33,7 @@ import { WALLET_UX_TRANSLATION_KEYS } from "@/i18n/walletUxTranslations";
 import { KAIGI_UX_TRANSLATION_KEYS } from "@/i18n/kaigiUxTranslations";
 import { ONBOARDING_UX_TRANSLATION_KEYS } from "@/i18n/onboardingUxTranslations";
 import { NAVIGATION_UX_TRANSLATION_KEYS } from "@/i18n/navigationUxTranslations";
+import { CIVIC_TRANSLATION_KEYS } from "@/i18n/civicTranslations";
 import { STAKING_UX_TRANSLATION_KEYS } from "@/i18n/stakingUxTranslations";
 import {
   COMPLETE_UI_ENGLISH_VALUES as COMPLETE_UI_BASE_ENGLISH_VALUES,
@@ -57,6 +58,7 @@ const RUNTIME_TRANSLATION_KEY_REGISTRIES: readonly (readonly string[])[] = [
   ONBOARDING_UX_TRANSLATION_KEYS,
   NAVIGATION_UX_TRANSLATION_KEYS,
   STAKING_UX_TRANSLATION_KEYS,
+  CIVIC_TRANSLATION_KEYS,
   Object.values(SUBSCRIPTION_I18N_KEYS),
 ];
 
@@ -431,7 +433,6 @@ const GLOBAL_ENGLISH_IDENTITY_ALLOWLIST = new Set([
   "Genesis hash",
   "Gini",
   "HHI",
-  "I105 prefix",
   // Product, network, and protocol names.
   "Iroha Wallet",
   "IrohaConnect",
@@ -458,7 +459,6 @@ const LOCALE_ENGLISH_IDENTITY_ALLOWLIST = {
   "cs-CZ": new Set(["Max", "Offline", "Referendum"]),
   "de-DE": new Set([
     "Alias",
-    "Block {height}",
     "Controller",
     "Max",
     "Offline",
@@ -473,7 +473,7 @@ const LOCALE_ENGLISH_IDENTITY_ALLOWLIST = {
   "fr-FR": new Set([
     "{count} total",
     "Alias",
-    "Commission (bps)",
+    "Commission (%)",
     "Concentration",
     "Consensus",
     "Distribution",
@@ -489,7 +489,6 @@ const LOCALE_ENGLISH_IDENTITY_ALLOWLIST = {
     "Camera {number}",
     "Controller",
     "Endpoint offline",
-    "Governance",
     "Standard",
   ]),
   "ms-MY": new Set(["Alias", "Domain", "Referendum", "Status"]),

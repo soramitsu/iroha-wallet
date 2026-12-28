@@ -1,3 +1,5 @@
+import { createStakingBridge } from "./stakingReview";
+import type { StakingContext } from "../src/types/staking";
 import type { AccountSecretMaterial as SigningMaterial } from "./secureVault";
 import { requireClipboardText } from "./clipboard";
 import { fetchRegisteredAccountSigningKey } from "./accountSigningKeyLookup";
@@ -21,14 +23,26 @@ import {
 } from "./accountActivity";
 import { appearanceBridge } from "./appearancePreload";
 import { contextBridge, ipcRenderer } from "electron";
+import { AssetTransferReviewBoundary } from "./assetTransferReview";
 import {
-  AssetTransferReviewBoundary,
-  AssetTransferRejectedError,
-} from "./assetTransferReview";
+  TransactionRejectedError,
+  type TransactionReviewDependencies,
+} from "./transactionReview";
 import type {
   AssetTransferContext,
   PrepareAssetTransferInput,
 } from "../src/types/assetTransfer";
+import {
+  buildCivicInstruction,
+  civicActionFeature,
+  CivicActionReviewBoundary,
+  requireCivicAction,
+} from "./civicActions";
+import type {
+  CivicReadContext,
+  PrepareCivicActionInput,
+} from "../src/types/parliament";
+import type { TransactionReviewContext } from "../src/types/transactionReview";
 import {
   assembleSoracloudHfSharedLeaseJoinRequest,
   buildSoracloudHfSharedLeaseJoinDraft,
@@ -69,6 +83,7 @@ import {
   normalizePublicLaneRewardsPayload,
   normalizePublicLaneStakePayload,
   normalizePublicLaneValidatorsPayload,
+  readPublicLaneResponse,
   readApiErrorDetail,
   type NexusLifecycleView,
 } from "./preload-utils";
@@ -146,6 +161,8 @@ import type {
   EndpointNetworkContext,
 } from "../src/types/endpointInspection";
 import { createOffThreadConnectTransactionReviewer } from "./connectTransactionReviewClient";
+import { createCivicReads } from "./civicReads";
+import { verifyCivicOffer } from "./civicOffer";
 import {
   IROHA_CONNECT_CONFIRMATION_CHANNEL,
   IrohaConnectBoundary,
@@ -167,7 +184,6 @@ import {
 import {
   buildCanonicalInstructionFeeQuoteRequest,
   buildSingleKeyAuthorityWitness,
-  resolveCanonicalInstructionWireInput,
 } from "./transactionFeeQuote";
 import {
   decryptKaigiPayload,
@@ -795,44 +811,10 @@ const resolveAuthenticatedAccountRead = async (
 };
 
 const normalizeLaneId = (laneId: number) => {
-  if (!Number.isInteger(laneId) || laneId < 0) {
-    throw new Error("laneId must be a non-negative integer.");
+  if (!Number.isInteger(laneId) || laneId < 0 || laneId > 0xffff_ffff) {
+    throw new Error("laneId must be an unsigned 32-bit integer.");
   }
   return laneId;
-};
-
-const normalizePositiveEpoch = (value: number, label: string) => {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`${label} must be a non-negative integer.`);
-  }
-  return value;
-};
-
-const normalizeAmount = (value: string, label: string) => {
-  const amount = value.trim();
-  if (!/^\d+(\.\d+)?$/.test(amount)) {
-    throw new Error(`${label} must be a numeric string.`);
-  }
-  if (/^0+(\.0+)?$/.test(amount)) {
-    throw new Error(`${label} must be greater than zero.`);
-  }
-  return amount;
-};
-
-const normalizeNonEmptyString = (value: string, label: string) => {
-  const normalized = value.trim();
-  if (!normalized) {
-    throw new Error(`${label} is required.`);
-  }
-  return normalized;
-};
-
-const normalizeRequestId = (value: string) => {
-  const requestId = value.trim();
-  if (!requestId) {
-    throw new Error("requestId must be a non-empty string.");
-  }
-  return requestId;
 };
 
 const binaryToBuffer = (
@@ -1521,6 +1503,42 @@ const fetchJson = async (
   }
   const payload = (await response.json()) as unknown;
   return ensureObjectResponse(payload, label);
+};
+
+const fetchPublicLanePayload = async (endpoint: string, label: string) => {
+  const response = await fetchGetResponse(endpoint, label);
+  if (!response.ok) throw await createApiRequestError(response, label);
+  return readPublicLaneResponse(response, label);
+};
+
+const fetchPublicLaneValidators = async (toriiUrl: string, laneId: number) => {
+  const endpoint = buildNexusEndpoint(
+    toriiUrl,
+    `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/validators`,
+  );
+  const payload = await fetchPublicLanePayload(
+    endpoint,
+    "Public lane validators",
+  );
+  return normalizePublicLaneValidatorsPayload(payload, laneId);
+};
+
+const fetchPublicLaneStake: IrohaBridge["getNexusPublicLaneStake"] = async ({
+  toriiUrl,
+  laneId,
+  validator,
+}) => {
+  const filter =
+    validator === undefined
+      ? undefined
+      : normalizeCanonicalAccountIdLiteral(validator, "validator");
+  const endpoint = buildNexusEndpoint(
+    toriiUrl,
+    `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/stake`,
+    { validator: filter },
+  );
+  const payload = await fetchPublicLanePayload(endpoint, "Public lane stake");
+  return normalizePublicLaneStakePayload(payload, laneId, filter);
 };
 
 const fetchNexusLifecycle = async (
@@ -3145,8 +3163,8 @@ const quoteAndSubmitInstructions = async (input: {
   return transactionSubmissionResult(submission);
 };
 
-const withAssetTransferSigningMaterial = async <T>(
-  context: AssetTransferContext,
+const withReviewSigningMaterial = async <T>(
+  context: TransactionReviewContext,
   run: (
     privateKey: Buffer,
     signingAlgorithm: typeof DEFAULT_SIGNING_ALGORITHM,
@@ -3154,10 +3172,10 @@ const withAssetTransferSigningMaterial = async <T>(
 ): Promise<T> => {
   const material = await resolveSigningMaterial({
     accountId: context.accountId,
-    operationLabel: "Asset transfer",
+    operationLabel: "Transaction signing",
   });
   if (material.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-    throw new Error("Asset transfers currently require an Ed25519 wallet.");
+    throw new Error("Reviewed transactions require an Ed25519 wallet.");
   }
   const privateKey = hexToBuffer(material.privateKeyHex, "privateKeyHex");
   try {
@@ -3239,83 +3257,74 @@ const prepareAssetTransferDraft = async (
     sourceAssetHoldingLiteral,
     "sourceAssetHoldingId",
   );
-  return withAssetTransferSigningMaterial(
-    context,
-    async (privateKey, algorithm) => {
-      signal.throwIfAborted();
-      const request = buildCanonicalInstructionFeeQuoteRequest({
-        networkId: context.networkId,
-        networkPrefix: context.networkPrefix,
-        authority: accountId,
-        instructions: [
-          buildTransferAssetInstruction({
-            sourceAssetHoldingId,
-            quantity,
-            destinationAccountId,
-          }),
-        ],
-        metadata: memo ? { memo } : {},
-        privateKey,
-        privateKeyAlgorithm: algorithm,
-      });
-      const quote = await getClient(
-        context.toriiUrl,
-        undefined,
-        context,
-      ).quoteFees(request.payload, {
-        canonicalAuth: request.canonicalAuth,
-        authorityWitness: request.authorityWitness,
-        signal,
-      });
-      return {
-        context,
-        transfer: { destinationAccountId, assetDefinitionId, quantity, memo },
-        draft: request.payload,
-        quote,
-      };
-    },
-  );
+  return withReviewSigningMaterial(context, async (privateKey, algorithm) => {
+    signal.throwIfAborted();
+    const request = buildCanonicalInstructionFeeQuoteRequest({
+      networkId: context.networkId,
+      networkPrefix: context.networkPrefix,
+      authority: accountId,
+      instructions: [
+        buildTransferAssetInstruction({
+          sourceAssetHoldingId,
+          quantity,
+          destinationAccountId,
+        }),
+      ],
+      metadata: memo ? { memo } : {},
+      privateKey,
+      privateKeyAlgorithm: algorithm,
+    });
+    const quote = await getClient(
+      context.toriiUrl,
+      undefined,
+      context,
+    ).quoteFees(request.payload, {
+      canonicalAuth: request.canonicalAuth,
+      authorityWitness: request.authorityWitness,
+      signal,
+    });
+    return {
+      context,
+      transfer: { destinationAccountId, assetDefinitionId, quantity, memo },
+      draft: request.payload,
+      quote,
+    };
+  });
 };
 
-const assetTransferReviews = new AssetTransferReviewBoundary({
-  prepare: prepareAssetTransferDraft,
-  async verifyContext(context, signal) {
-    await assertWriteConnectionMatchesEndpoint({
-      ...context,
-      feature: "assetTransfers",
-    });
-    signal.throwIfAborted();
-  },
+/** Quote, sign, submit and finality steps shared by every reviewed action. */
+const reviewedTransactionSteps: Omit<
+  TransactionReviewDependencies<never, object>,
+  "prepare" | "verifyContext"
+> = {
   quote: (draft, context, signal) =>
-    withAssetTransferSigningMaterial(context, (privateKey, algorithm) =>
+    withReviewSigningMaterial(context, (privateKey, algorithm) =>
       getClient(context.toriiUrl, undefined, context).quoteFees(draft, {
         canonicalAuth: { accountId: context.accountId, privateKey },
         authorityWitness: buildSingleKeyAuthorityWitness(privateKey, algorithm),
         signal,
       }),
     ),
-  sign: (draft, quote, context) =>
-    withAssetTransferSigningMaterial(
-      context,
-      (privateKey, signingAlgorithm) => {
-        const signed = signQuotedTransactionPayload({
-          payload: draft,
-          quotedFeePayment: quote.intent,
-          networkId: NetworkId.parse(context.networkId),
-          privateKey,
-          privateKeyAlgorithm: signingAlgorithm,
-        });
-        return {
-          signedTransaction: signed.signedTransaction,
-          hash: hashSignedTransactionHex(signed.signedTransaction),
-        };
-      },
-    ),
+  sign: (draft, quote, context, signal) =>
+    withReviewSigningMaterial(context, (privateKey, signingAlgorithm) => {
+      signal.throwIfAborted();
+      const signed = signQuotedTransactionPayload({
+        payload: draft,
+        quotedFeePayment: quote.intent,
+        networkId: NetworkId.parse(context.networkId),
+        privateKey,
+        privateKeyAlgorithm: signingAlgorithm,
+      });
+      return {
+        signedTransaction: signed.signedTransaction,
+        hash: hashSignedTransactionHex(signed.signedTransaction),
+      };
+    }),
   async submit(signedTransaction, context) {
     await getClient(context.toriiUrl).submitTransaction(signedTransaction);
   },
   waitForFinality: (hash, context) =>
-    withAssetTransferSigningMaterial(context, async (privateKey) => {
+    withReviewSigningMaterial(context, async (privateKey) => {
       const auth = { ...context, privateKey };
       const finalized = await waitForTransactionFinalizedInBlock(
         context.toriiUrl,
@@ -3329,62 +3338,219 @@ const assetTransferReviews = new AssetTransferReviewBoundary({
               statusKind,
               auth,
             );
-            return new AssetTransferRejectedError(error.message);
+            return new TransactionRejectedError(error.message);
           },
         },
       );
       return transactionSubmissionResult({ hash, ...finalized });
     }),
   decodeQuantity: parseCanonicalQuantity,
+};
+
+const verifyReviewContext = async (
+  context: TransactionReviewContext,
+  feature: EndpointFeature,
+  signal: AbortSignal,
+) => {
+  await assertWriteConnectionMatchesEndpoint({ ...context, feature });
+  signal.throwIfAborted();
+};
+
+const assetTransferReviews = new AssetTransferReviewBoundary({
+  ...reviewedTransactionSteps,
+  prepare: prepareAssetTransferDraft,
+  verifyContext: (context, signal) =>
+    verifyReviewContext(context, "assetTransfers", signal),
 });
 
-window.addEventListener("pagehide", () => assetTransferReviews.cancel({}));
+const civicReads = createCivicReads(resolveAuthenticatedAccountRead);
+const civicOfferReads = {
+  ...civicReads,
+  getGovernanceCapabilities: (input: CivicReadContext) =>
+    fetchGovernanceCapabilities(input),
+};
 
-const submitInstructionTransaction = async (input: {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  authorityAccountId: string;
-  networkPrefix: number;
-  instruction:
-    | Record<string, unknown>
-    | ((authority: string) => Record<string, unknown>);
-}) => {
-  const chainId = input.chainId.trim();
-  if (!chainId) {
-    throw new Error("chainId is required.");
+const prepareCivicActionDraft = async (
+  input: PrepareCivicActionInput,
+  signal: AbortSignal,
+) => {
+  assertNoRendererWalletSigningFields(input, "Parliament and Courts action");
+  const allowed = [
+    "action",
+    "toriiUrl",
+    "networkId",
+    "networkPrefix",
+    "accountId",
+    "chainId",
+  ];
+  if (
+    Object.keys(input).length !== allowed.length ||
+    allowed.some((key) => !Object.hasOwn(input, key))
+  ) {
+    throw new Error("This action has missing or unsupported fields.");
   }
+  const { action: requested, toriiUrl, ...connection } = input;
+  const action = requireCivicAction(requested);
   const writeConnection = await assertWriteConnectionMatchesEndpoint({
-    toriiUrl: input.toriiUrl,
-    chainId,
-    networkId: input.networkId,
-    networkPrefix: input.networkPrefix,
-    accountId: input.authorityAccountId,
-    feature: "stakingWrites",
+    toriiUrl,
+    chainId: connection.chainId,
+    networkId: connection.networkId,
+    networkPrefix: connection.networkPrefix,
+    accountId: connection.accountId,
+    feature: civicActionFeature(action.kind),
   });
-  const wireInput = resolveCanonicalInstructionWireInput({
-    authorityAccountId: input.authorityAccountId,
-    networkPrefix: writeConnection.networkPrefix,
-    instruction: input.instruction,
-  });
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: wireInput.authority,
-    operationLabel: "Transaction submission",
-  });
-  const privateKey = hexToBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
+  signal.throwIfAborted();
+  const context: TransactionReviewContext = {
+    ...writeConnection,
+    toriiUrl,
+    accountId: normalizeCanonicalAccountIdLiteral(
+      connection.accountId,
+      "accountId",
+      writeConnection.networkPrefix,
+    ),
+  };
+  const { instruction, body } = buildCivicInstruction(
+    action,
+    context.accountId,
   );
-  return quoteAndSubmitInstructions({
-    toriiUrl: input.toriiUrl,
-    networkId: writeConnection.networkId,
-    authority: wireInput.authority,
-    networkPrefix: writeConnection.networkPrefix,
-    instructions: [wireInput.instruction],
-    privateKey,
-    signingAlgorithm: signingMaterial.signingAlgorithm,
+  await verifyCivicOffer(civicOfferReads, context, action, signal);
+  signal.throwIfAborted();
+  return withReviewSigningMaterial(context, async (privateKey, algorithm) => {
+    signal.throwIfAborted();
+    // The ledger accepts a ballot only as the sole instruction it was signed in.
+    const request = buildCanonicalInstructionFeeQuoteRequest({
+      networkId: context.networkId,
+      networkPrefix: context.networkPrefix,
+      authority: context.accountId,
+      instructions: [instruction],
+      metadata: {},
+      privateKey,
+      privateKeyAlgorithm: algorithm,
+    });
+    const quote = await getClient(
+      context.toriiUrl,
+      undefined,
+      context,
+    ).quoteFees(request.payload, {
+      canonicalAuth: request.canonicalAuth,
+      authorityWitness: request.authorityWitness,
+      signal,
+    });
+    return { ...body, context, draft: request.payload, quote };
   });
 };
+
+const civicActionReviews = new CivicActionReviewBoundary({
+  ...reviewedTransactionSteps,
+  prepare: prepareCivicActionDraft,
+  async verifyContext(context, signal, { action }) {
+    await verifyReviewContext(context, civicActionFeature(action.kind), signal);
+    await verifyCivicOffer(civicOfferReads, context, action, signal);
+  },
+});
+
+window.addEventListener("pagehide", () => {
+  assetTransferReviews.cancel({});
+  civicActionReviews.cancel({});
+});
+
+const withStakingSigningMaterial = async <T>(
+  context: StakingContext,
+  signal: AbortSignal,
+  run: (
+    privateKey: Buffer,
+    algorithm: ReturnType<typeof normalizeBridgeSigningAlgorithm>,
+  ) => Promise<T>,
+): Promise<T> => {
+  signal.throwIfAborted();
+  const material = await resolveSigningMaterial({
+    accountId: context.accountId,
+    operationLabel: "Staking",
+  });
+  const privateKey = hexToBuffer(material.privateKeyHex, "privateKeyHex");
+  try {
+    signal.throwIfAborted();
+    return await run(
+      privateKey,
+      normalizeBridgeSigningAlgorithm(material.signingAlgorithm),
+    );
+  } finally {
+    privateKey.fill(0);
+  }
+};
+
+const stakingBridge = createStakingBridge({
+  async verify(context) {
+    await assertWriteConnectionMatchesEndpoint({
+      ...context,
+      feature: "stakingWrites",
+    });
+  },
+  validators: fetchPublicLaneValidators,
+  stake: fetchPublicLaneStake,
+  client: (context) => getClient(context.toriiUrl, undefined, context),
+  quote: (context, instruction, signal) =>
+    withStakingSigningMaterial(
+      context,
+      signal,
+      async (privateKey, algorithm) => {
+        const request = buildCanonicalInstructionFeeQuoteRequest({
+          networkId: context.networkId,
+          networkPrefix: context.networkPrefix,
+          authority: context.accountId,
+          instructions: [instruction],
+          privateKey,
+          privateKeyAlgorithm: algorithm,
+        });
+        const quote = await getClient(
+          context.toriiUrl,
+          undefined,
+          context,
+        ).quoteFees(request.payload, {
+          canonicalAuth: request.canonicalAuth,
+          authorityWitness: request.authorityWitness,
+          signal,
+        });
+        return { draft: request.payload, quote };
+      },
+    ),
+  submit: (context, { draft, quote }, signal, checkQuote) =>
+    withStakingSigningMaterial(
+      context,
+      signal,
+      async (privateKey, algorithm) => {
+        // Recheck the height and fee intent for the exact reviewed bytes.
+        const fresh = await getClient(
+          context.toriiUrl,
+          undefined,
+          context,
+        ).quoteFees(draft, {
+          canonicalAuth: { accountId: context.accountId, privateKey },
+          authorityWitness: buildSingleKeyAuthorityWitness(
+            privateKey,
+            algorithm,
+          ),
+          signal,
+        });
+        checkQuote(fresh);
+        const signed = signQuotedTransactionPayload({
+          payload: draft,
+          quotedFeePayment: quote.intent,
+          networkId: NetworkId.parse(context.networkId),
+          privateKey,
+          privateKeyAlgorithm: algorithm,
+        });
+        const submission =
+          await submitSignedTransactionAndWaitForFinalizedBlock(
+            context.toriiUrl,
+            signed.signedTransaction,
+            { ...context, privateKey, signingAlgorithm: algorithm },
+          );
+        return transactionSubmissionResult(submission);
+      },
+    ),
+});
+window.addEventListener("pagehide", stakingBridge.cancelStaking);
 
 const fetchGovernanceCapabilities = async (
   input: AuthenticatedAccountReadInput,
@@ -3817,6 +3983,19 @@ const api: IrohaBridge = {
   fetchAccountAssets: fetchAccountAssetsList,
   fetchAccountTransactions: fetchAccountTransactionList,
   getGovernanceCapabilities: fetchGovernanceCapabilities,
+  ...civicReads,
+  async getPendingCivicAction(context) {
+    return civicActionReviews.getPending(context);
+  },
+  prepareCivicAction(input) {
+    return civicActionReviews.prepare(input);
+  },
+  confirmCivicAction(input) {
+    return civicActionReviews.confirm(input);
+  },
+  cancelCivicAction(input) {
+    civicActionReviews.cancel(input);
+  },
   async getExplorerMetrics(input) {
     const { networkId, networkPrefix, canonicalAuth } =
       await resolveAuthenticatedAccountRead(input);
@@ -4491,36 +4670,20 @@ const api: IrohaBridge = {
     return fetchNexusLifecycle(config.toriiUrl);
   },
   async getNexusPublicLaneValidators({ toriiUrl, laneId }) {
-    const endpoint = buildNexusEndpoint(
-      toriiUrl,
-      `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/validators`,
-    );
-    const payload = await fetchJson(endpoint, "Public lane validators");
-    return normalizePublicLaneValidatorsPayload(payload);
+    return fetchPublicLaneValidators(toriiUrl, laneId);
   },
-  async getNexusPublicLaneStake({ toriiUrl, laneId, validator }) {
-    const endpoint = buildNexusEndpoint(
-      toriiUrl,
-      `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/stake`,
-      {
-        validator: validator
-          ? normalizeCanonicalAccountIdLiteral(validator, "validator")
-          : undefined,
-      },
-    );
-    const payload = await fetchJson(endpoint, "Public lane stake");
-    return normalizePublicLaneStakePayload(payload);
-  },
+  getNexusPublicLaneStake: fetchPublicLaneStake,
   async getNexusPublicLaneRewards({
     toriiUrl,
     laneId,
     account,
     assetHoldingId,
-    uptoEpoch,
   }) {
-    const normalizedAssetHoldingId = assetHoldingId
-      ? normalizeAssetHoldingId(assetHoldingId, "assetHoldingId")
-      : undefined;
+    const recipient = normalizeCanonicalAccountIdLiteral(account, "account");
+    const normalizedAssetHoldingId =
+      assetHoldingId === undefined
+        ? undefined
+        : normalizeAssetHoldingId(assetHoldingId, "assetHoldingId");
     if (
       normalizedAssetHoldingId !== undefined &&
       normalizedAssetHoldingId !== assetHoldingId
@@ -4530,17 +4693,18 @@ const api: IrohaBridge = {
     const endpoint = buildNexusEndpoint(
       toriiUrl,
       `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/rewards/pending`,
-      {
-        account: normalizeCanonicalAccountIdLiteral(account, "account"),
-        asset_id: normalizedAssetHoldingId,
-        upto_epoch:
-          uptoEpoch === undefined
-            ? undefined
-            : normalizePositiveEpoch(uptoEpoch, "uptoEpoch"),
-      },
+      { account: recipient, asset_id: normalizedAssetHoldingId },
     );
-    const payload = await fetchJson(endpoint, "Public lane rewards");
-    return normalizePublicLaneRewardsPayload(payload);
+    const payload = await fetchPublicLanePayload(
+      endpoint,
+      "Public lane rewards",
+    );
+    return normalizePublicLaneRewardsPayload(
+      payload,
+      laneId,
+      recipient,
+      normalizedAssetHoldingId,
+    );
   },
   listSubscriptionPlans: listSubscriptionPlansFromTorii,
   listSubscriptions: listSubscriptionsFromTorii,
@@ -4579,156 +4743,7 @@ const api: IrohaBridge = {
   leaveSoraCloudHfLease: leaveSoraCloudHfLeaseOnTorii,
   renewSoraCloudHfLease: renewSoraCloudHfLeaseOnTorii,
   getParameters: getParametersFromTorii,
-  bondPublicLaneStake({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    validator,
-    amount,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Stake bond");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        BondPublicLaneStake: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizeCanonicalAccountIdLiteral(
-            validator,
-            "validator",
-            networkPrefix,
-          ),
-          staker: normalizedStakeAccount,
-          amount: normalizeAmount(amount, "amount"),
-          metadata: {},
-        },
-      },
-    });
-  },
-  registerPublicLaneValidator({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    validatorAccountId,
-    stakeAccountId,
-    peerId,
-    selfStake,
-    metadata,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(
-      rendererFields,
-      "Validator registration",
-    );
-    const normalizedValidator = normalizeCanonicalAccountIdLiteral(
-      validatorAccountId,
-      "validatorAccountId",
-      networkPrefix,
-    );
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId || validatorAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedValidator,
-      instruction: {
-        RegisterPublicLaneValidator: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizedValidator,
-          stake_account: normalizedStakeAccount,
-          peer_id: normalizeNonEmptyString(peerId, "peerId"),
-          initial_stake: normalizeAmount(selfStake, "selfStake"),
-          metadata: isPlainRecord(metadata) ? metadata : {},
-        },
-      },
-    });
-  },
-  finalizePublicLaneUnbond({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    validator,
-    requestId,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Unbond finalization");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        FinalizePublicLaneUnbond: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizeCanonicalAccountIdLiteral(
-            validator,
-            "validator",
-            networkPrefix,
-          ),
-          staker: normalizedStakeAccount,
-          request_id: normalizeRequestId(requestId),
-        },
-      },
-    });
-  },
-  claimPublicLaneRewards({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Reward claim");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        ClaimPublicLaneRewards: {
-          lane_id: normalizeLaneId(laneId),
-          account: normalizedStakeAccount,
-          upto_epoch: null,
-        },
-      },
-    });
-  },
+  ...stakingBridge,
 };
 
 contextBridge.exposeInMainWorld("iroha", api);

@@ -1,5 +1,60 @@
 # Testnet testing
 
+## Parliament and Courts on public TAIRA, 2026-12-26
+
+All four validators at `https://taira.sora.org` reported Iroha revision
+`795cb4086e601a595bd8458d6776370cc36926b6` at height 2,148. The genesis
+and the hash of block 1,846 matched the records from before the upgrade.
+For this deployment, the NetworkId is
+`hash:2536F59628AD89451C8B54A43AD37D59C7A002381D38041A682624624FFAEE5B#21F5`.
+Verify the live identity independently before using a funded account.
+
+`npm run verify:testnet:public` passed at height 2,150. The endpoint was
+healthy and ready, advertised all 22 required operations and served the
+public SCCP reads. A separate check used a fresh Ed25519 key to sign the six
+GET requests for citizenship release, referenda, Parliament attempts, escrow
+list and detail, and court disputes. Each returned HTTP 403 with
+`canonical_account_not_registered`. The wallet directs an unregistered
+account to receive funds first.
+
+After a single authorized faucet claim was applied at height 2,155,
+`npm run verify:live:taira:civic` passed with the newly registered account.
+The network reported governance ABI 1 and data model 5. The account held
+no citizenship, the court docket required membership, and referendum
+creation returned `FEATURE_NOT_ACTIVE`. Installing the routes leaves the
+activation decision with governance.
+
+Use the [signed read gate](../README.md#read-only-live-contract-gate) with
+an existing test account to repeat the check. The separate full release
+check requires `CanReadAllLedgerData` for Explorer metrics. The ordinary
+test account received HTTP 403 on that route. The
+[local four-validator test](../README.md#local-parliament-and-courts-acceptance)
+exercises the write lifecycle on a disposable network.
+
+### Checking referendum activation on the retained ledger
+
+At height 2,162, all four validators still served the same genesis and release.
+The committed instructions from blocks 2 through 2,162 contained no Parliament
+bootstrap schedule. [Block 1,860](https://taira.sora.org/v1/explorer/blocks/1860)
+set the runtime notice to 100 blocks and 24 hours, with a one-hour approval
+cushion. The retained genesis manifest gives the TAIRA profile's XOR asset
+`6TEAJqbb8oEPmLncoNiMRbLEK6tw` a decimal scale of 9.
+
+The one-use authorization in the sibling Iroha repository under
+`specs/runtime/owner-authorization-parliament-bootstrap-2536-20261226.json`
+covers anonymous Parliament alone. The signed plan requires all four scheduled
+validators. After activation the designated proposer can bring
+`iroha.governance.referenda.v1` to Parliament for a separate decision. Check the
+actual voting asset and custody of both the ballot escrow and slash receiver
+before proceeding. The founding profile includes a published sample account.
+The profile cannot establish who controls the live accounts.
+
+Run `npm run verify:live:taira:referenda` with the same registered test account
+and `E2E_NETWORK_ID` set to the exact identity above. The check requires
+plain voting and an active module. Core checks both before it checks citizenship,
+so `CITIZENSHIP_REQUIRED` confirms selection for an ordinary registered account.
+The check sends no transactions.
+
 ## Ready now: local Kaigi testing
 
 On this Mac, open these files in order:

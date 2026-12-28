@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { defineComponent } from "vue";
+import ValidatorStakingView from "@/views/ValidatorStakingView.vue";
 import StakingView from "@/views/StakingView.vue";
 import { translate } from "@/i18n/messages";
 import { useEndpointStore } from "@/stores/endpoint";
@@ -12,10 +13,12 @@ const fetchAccountAssetsMock = vi.fn();
 const getNexusPublicLaneValidatorsMock = vi.fn();
 const getNexusPublicLaneRewardsMock = vi.fn();
 const getNexusPublicLaneStakeMock = vi.fn();
-const bondPublicLaneStakeMock = vi.fn();
-const registerPublicLaneValidatorMock = vi.fn();
-const finalizePublicLaneUnbondMock = vi.fn();
-const claimPublicLaneRewardsMock = vi.fn();
+const prepareStakingMock = vi.fn();
+const confirmStakingMock = vi.fn();
+const cancelStakingMock = vi.fn();
+const terms = {
+  operator_commission_bps: 250,
+};
 const XOR_ASSET_DEFINITION_ID = "6TEAJqbb8oEPmLncoNiMRbLEK6tw";
 const NETWORK_ID =
   "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774";
@@ -43,25 +46,23 @@ vi.mock("@/services/iroha", async () => ({
     getNexusPublicLaneRewardsMock(input),
   getNexusPublicLaneStake: (input: unknown) =>
     getNexusPublicLaneStakeMock(input),
-  bondPublicLaneStake: (input: unknown) => bondPublicLaneStakeMock(input),
-  registerPublicLaneValidator: (input: unknown) =>
-    registerPublicLaneValidatorMock(input),
-  finalizePublicLaneUnbond: (input: unknown) =>
-    finalizePublicLaneUnbondMock(input),
-  claimPublicLaneRewards: (input: unknown) => claimPublicLaneRewardsMock(input),
+  prepareStaking: (input: unknown) => prepareStakingMock(input),
+  confirmStaking: (input: unknown) => confirmStakingMock(input),
+  cancelStaking: () => cancelStakingMock(),
 }));
 
 const t = (key: string, params?: Record<string, string | number>) =>
   translate("en-US", key, params);
 
 const StakingViewHarness = defineComponent({
-  components: { StakingView },
+  components: { StakingView, ValidatorStakingView },
+  props: { npos: Boolean },
   template: `
     <div data-testid="staking-view-harness">
       <header aria-label="Route header">
         <div id="route-header-actions"></div>
       </header>
-      <main><StakingView /></main>
+      <main><ValidatorStakingView v-if="npos"/><StakingView v-else/></main>
     </div>
   `,
 });
@@ -76,13 +77,27 @@ describe("StakingView", () => {
     getNexusPublicLaneValidatorsMock.mockReset();
     getNexusPublicLaneRewardsMock.mockReset();
     getNexusPublicLaneStakeMock.mockReset();
-    bondPublicLaneStakeMock.mockReset();
-    registerPublicLaneValidatorMock.mockReset();
-    finalizePublicLaneUnbondMock.mockReset();
-    claimPublicLaneRewardsMock.mockReset();
+    prepareStakingMock
+      .mockReset()
+      .mockImplementation(async ({ context, action }) => ({
+        context,
+        action,
+        amount: action.amount ?? "1.5",
+        token: "review",
+        validUntilHeight: "21",
+        fees: [
+          { assetDefinitionId: XOR_ASSET_DEFINITION_ID, maximumAmount: "0.01" },
+        ],
+        maximumDebits: [
+          { assetDefinitionId: XOR_ASSET_DEFINITION_ID, maximumAmount: "3.01" },
+        ],
+      }));
+    confirmStakingMock.mockReset();
+    cancelStakingMock.mockReset();
 
     getNexusLifecycleMock.mockResolvedValue({
       version: 1,
+      runtime_catalog_hash: null,
       // lane_count is the exclusive lane-id bound, not the number of entries.
       lane_count: 8,
       lanes: [
@@ -97,7 +112,7 @@ describe("StakingView", () => {
           governance: null,
           settlement: "xor",
           storage: "full_replica",
-          proof_scheme: "merkle_sha256",
+          proof_scheme: "sorafs_por_blake3",
           manifest_policy: "strict",
           confidential_compute: null,
           scheduler: null,
@@ -141,15 +156,12 @@ describe("StakingView", () => {
           self_stake: "10",
           status: {
             type: "Active",
-            activates_at_epoch: null,
-            reason: null,
-            releases_at_ms: null,
-            slash_id: null,
           },
-          activation_epoch: null,
-          activation_height: null,
-          last_reward_epoch: null,
-          metadata: {},
+          activation_height: 1,
+          election_exit_height: null,
+          deactivation_height: null,
+          authority_source: "staking",
+          metadata: terms,
         },
       ],
     });
@@ -177,6 +189,7 @@ describe("StakingView", () => {
   const mountView = (
     accountId = "alice@wonderland",
     endpointOptions?: {
+      npos?: boolean;
       stakingWrites?: boolean;
       writeAllowed?: boolean;
       assetDefinitionId?: string;
@@ -251,9 +264,16 @@ describe("StakingView", () => {
       },
     } as any);
     const wrapper = mount(StakingViewHarness, {
+      props: { npos: endpointOptions?.npos },
       attachTo: document.body,
       global: {
         plugins: [pinia],
+        stubs: {
+          RouterLink: {
+            props: ["to", "custom"],
+            template: '<slot :href="to" :navigate="()=>{}" />',
+          },
+        },
       },
     });
     mountedWrappers.push(wrapper);
@@ -358,6 +378,9 @@ describe("StakingView", () => {
     await flushPromises();
 
     const headerActions = wrapper.get("#route-header-actions");
+    expect(headerActions.get("a").attributes("href")).toBe(
+      "/staking/validators",
+    );
     const refreshButtons = wrapper
       .findAll("button")
       .filter((button) => button.text() === t("Refresh"));
@@ -475,8 +498,7 @@ describe("StakingView", () => {
           lane_id: 7,
           account: "bob@wonderland",
           asset: XOR_ASSET_DEFINITION_ID,
-          last_claimed_epoch: 1,
-          pending_through_epoch: 2,
+          claimable: true,
           amount: "20",
         },
       ],
@@ -504,8 +526,7 @@ describe("StakingView", () => {
           lane_id: 7,
           account: "alice@wonderland",
           asset: XOR_ASSET_DEFINITION_ID,
-          last_claimed_epoch: 1,
-          pending_through_epoch: 2,
+          claimable: true,
           amount: "1",
         },
       ],
@@ -568,18 +589,23 @@ describe("StakingView", () => {
     ).toBeUndefined();
   });
 
-  it("does not guess a stake asset when the active profile has no exact asset evidence", async () => {
-    const wrapper = mountView("alice@wonderland", {
-      assetDefinitionId: "",
+  it("uses the pinned SORA XOR definition even when the default transfer asset is blank", async () => {
+    const wrapper = mountView("alice@wonderland", { assetDefinitionId: "" });
+    await flushPromises();
+    expect(getStakeBalanceRow(wrapper).text()).toContain("10 XOR");
+    fetchAccountAssetsMock.mockResolvedValue({
+      items: [
+        {
+          asset: "62Fk4FPcMuLvW5QjDGNF2a4jAmjM",
+          quantity: "20",
+          scope: "global",
+        },
+      ],
+      nextCursor: null,
     });
+    await wrapper.get("#route-header-actions button").trigger("click");
     await flushPromises();
-    await flushPromises();
-
     expect(getStakeBalanceRow(wrapper).text()).toContain(t("Unavailable"));
-    expect(getStakeBalanceRow(wrapper).text()).not.toContain("10 XOR");
-    expect(wrapper.get('[data-testid="staking-assets-error"]').text()).toBe(
-      t("Wallet stake balance is unavailable."),
-    );
   });
 
   it("renders lifecycle validators while unstaking policy is unavailable", async () => {
@@ -762,7 +788,7 @@ describe("StakingView", () => {
     (bondButton.element as HTMLButtonElement).disabled = false;
     await bondButton.trigger("click");
     await flushPromises();
-    expect(bondPublicLaneStakeMock).not.toHaveBeenCalled();
+    expect(prepareStakingMock).not.toHaveBeenCalled();
   });
 
   it("blocks staking mutations when endpoint identity is read-only", async () => {
@@ -782,7 +808,7 @@ describe("StakingView", () => {
         .get("[data-ui-primary-action]")
         .attributes("disabled"),
     ).toBeDefined();
-    expect(bondPublicLaneStakeMock).not.toHaveBeenCalled();
+    expect(prepareStakingMock).not.toHaveBeenCalled();
   });
 
   it("does not treat a separate stake account as this wallet's validator authority", async () => {
@@ -802,8 +828,25 @@ describe("StakingView", () => {
     expect(selectButton.attributes("disabled")).toBeDefined();
   });
 
+  const expectedContext = {
+    toriiUrl: "http://localhost:8080",
+    chainId: "chain",
+    networkId: NETWORK_ID,
+    networkPrefix: 369,
+    laneId: 7,
+    accountId: "alice@wonderland",
+  };
+  const confirm = async () => {
+    expect(confirmStakingMock).not.toHaveBeenCalled();
+    const button = document.querySelector<HTMLButtonElement>(
+      '[data-testid="staking-confirm"]',
+    );
+    expect(button).toBeTruthy();
+    button!.click();
+    await flushPromises();
+  };
   it("submits a NetworkId- and lane-bound stake request", async () => {
-    bondPublicLaneStakeMock.mockResolvedValue(finalizedTransaction("b"));
+    confirmStakingMock.mockResolvedValue(finalizedTransaction("b"));
 
     const wrapper = mountView();
     await flushPromises();
@@ -818,20 +861,23 @@ describe("StakingView", () => {
     await stakeButton.trigger("click");
     await flushPromises();
 
-    expect(bondPublicLaneStakeMock).toHaveBeenCalledTimes(1);
-    expect(bondPublicLaneStakeMock).toHaveBeenCalledWith({
-      toriiUrl: "http://localhost:8080",
-      chainId: "chain",
-      networkId: NETWORK_ID,
-      networkPrefix: 369,
-      laneId: 7,
-      stakeAccountId: "alice@wonderland",
-      validator: "validator@wonderland",
-      amount: "2",
+    expect(prepareStakingMock).toHaveBeenCalledWith({
+      context: expectedContext,
+      action: {
+        kind: "bond",
+        validator: "validator@wonderland",
+        peerId: "peer:validator",
+        amount: "2",
+        delegation: { commissionBps: 250 },
+      },
     });
-    expect(bondPublicLaneStakeMock.mock.calls[0]?.[0]).not.toHaveProperty(
-      "privateKeyHex",
-    );
+    expect(document.querySelector("dialog")?.textContent).toContain("0.01 XOR");
+    await confirm();
+    expect(confirmStakingMock).toHaveBeenCalledWith({
+      token: "review",
+      context: expectedContext,
+    });
+    expect(fetchAccountAssetsMock).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).toContain(
       t("Stake finalized in block {block}: {hash}", {
         block: 17,
@@ -853,13 +899,13 @@ describe("StakingView", () => {
       .trigger("click");
     await flushPromises();
 
-    expect(bondPublicLaneStakeMock).not.toHaveBeenCalled();
+    expect(prepareStakingMock).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain(
       t("{label} must be greater than zero.", { label: t("Amount") }),
     );
   });
 
-  it("puts the amount, Max, and Stake XOR first with the recommended validator", async () => {
+  it("puts the amount, Max, and Stake XOR first with an eligible validator", async () => {
     const wrapper = mountView();
     await flushPromises();
     await flushPromises();
@@ -887,7 +933,7 @@ describe("StakingView", () => {
     const summary = wrapper.get('[data-testid="staking-validator-summary"]');
     expect(summary.text()).toContain(t("Validator"));
     expect(summary.text()).toContain("validato…nderland");
-    expect(summary.text()).toContain(t("(recommended)"));
+    expect(summary.text()).not.toContain(t("(recommended)"));
     expect(summary.get("strong").attributes("title")).toBe(
       "validator@wonderland",
     );
@@ -909,7 +955,7 @@ describe("StakingView", () => {
     expect((amountInput as HTMLInputElement).value).toBe("10");
   });
 
-  it("drops the recommendation once another validator is chosen", async () => {
+  it("blocks staking and still shows positions when an exiting validator is chosen", async () => {
     const activeValidator = {
       lane_id: 7,
       validator: "validator@wonderland",
@@ -919,15 +965,12 @@ describe("StakingView", () => {
       self_stake: "10",
       status: {
         type: "Active" as const,
-        activates_at_epoch: null,
-        reason: null,
-        releases_at_ms: null,
-        slash_id: null,
       },
-      activation_epoch: null,
-      activation_height: null,
-      last_reward_epoch: null,
-      metadata: {},
+      activation_height: 1,
+      election_exit_height: null,
+      deactivation_height: null,
+      authority_source: "staking",
+      metadata: terms,
     };
     getNexusPublicLaneValidatorsMock.mockResolvedValue({
       lane_id: 7,
@@ -936,9 +979,9 @@ describe("StakingView", () => {
         activeValidator,
         {
           ...activeValidator,
-          validator: "jailed@wonderland",
-          peer_id: "peer:jailed",
-          status: { ...activeValidator.status, type: "Jailed" as const },
+          validator: "exiting@wonderland",
+          peer_id: "peer:exiting",
+          status: { ...activeValidator.status, type: "Exiting" as const },
         },
       ],
     });
@@ -949,25 +992,28 @@ describe("StakingView", () => {
 
     const summary = () =>
       wrapper.get('[data-testid="staking-validator-summary"]');
-    expect(summary().text()).toContain(t("(recommended)"));
+    expect(wrapper.get(".stake-submit").attributes("disabled")).toBeUndefined();
 
     await wrapper
       .get('[data-testid="staking-change-validator"]')
       .trigger("click");
-    const jailedOption = wrapper
+    const exitingOption = wrapper
       .findAll('[role="option"]')
-      .find((node) => node.text().includes("jailed@wonderland"));
-    await jailedOption?.trigger("click");
+      .find((node) => node.text().includes("exiting@wonderland"));
+    await exitingOption?.trigger("click");
     await flushPromises();
 
-    expect(jailedOption?.attributes("aria-selected")).toBe("true");
-    expect(summary().text()).toContain("jailed@wonderland");
+    expect(wrapper.get(".stake-submit").attributes("disabled")).toBeDefined();
+    expect(exitingOption?.attributes("aria-selected")).toBe("true");
+    expect(summary().get("strong").attributes("title")).toBe(
+      "exiting@wonderland",
+    );
     expect(summary().text()).not.toContain(t("(recommended)"));
-    expect(summary().get(".status-pill").text()).toBe(t("Jailed"));
+    expect(summary().get(".status-pill").text()).toBe(t("Exiting"));
     expect(getNexusPublicLaneStakeMock).toHaveBeenCalledWith({
       toriiUrl: "http://localhost:8080",
       laneId: 7,
-      validator: "jailed@wonderland",
+      validator: "exiting@wonderland",
     });
   });
 
@@ -980,13 +1026,12 @@ describe("StakingView", () => {
           lane_id: 7,
           account: "alice@wonderland",
           asset: XOR_ASSET_DEFINITION_ID,
-          last_claimed_epoch: 2,
-          pending_through_epoch: 4,
+          claimable: true,
           amount: "3",
         },
       ],
     });
-    claimPublicLaneRewardsMock.mockResolvedValue(finalizedTransaction("c"));
+    confirmStakingMock.mockResolvedValue(finalizedTransaction("c"));
 
     const wrapper = mountView();
     await flushPromises();
@@ -1000,74 +1045,92 @@ describe("StakingView", () => {
     await claimButton.trigger("click");
     await flushPromises();
 
-    expect(claimPublicLaneRewardsMock).toHaveBeenCalledWith({
-      toriiUrl: "http://localhost:8080",
-      chainId: "chain",
-      networkId: NETWORK_ID,
-      networkPrefix: 369,
-      laneId: 7,
-      stakeAccountId: "alice@wonderland",
+    expect(prepareStakingMock).toHaveBeenCalledWith({
+      context: expectedContext,
+      action: { kind: "claim_rewards" },
     });
-    expect(claimPublicLaneRewardsMock.mock.calls[0]?.[0]).not.toHaveProperty(
-      "validator",
-    );
-    expect(claimPublicLaneRewardsMock.mock.calls[0]?.[0]).not.toHaveProperty(
-      "privateKeyHex",
-    );
+    await confirm();
+    expect(confirmStakingMock).toHaveBeenCalledOnce();
   });
 
-  it("submits validator registration from the operator panel", async () => {
-    registerPublicLaneValidatorMock.mockResolvedValue(
-      finalizedTransaction("a"),
-    );
+  it.each([
+    ["", null],
+    ["0", 0],
+    ["0.01", 1],
+    ["0.29", 29],
+    ["2,5", 250],
+    ["99.99", 9999],
+    ["100", 10000],
+    ["100.00", 10000],
+  ] as const)(
+    "submits validator registration with commission input '%s'",
+    async (commission, commissionBps) => {
+      confirmStakingMock.mockResolvedValue(finalizedTransaction("a"));
 
-    const wrapper = mountView();
-    await flushPromises();
-    await flushPromises();
+      const wrapper = mountView();
+      await flushPromises();
+      await flushPromises();
 
-    await getInputForLabel(wrapper, t("Consensus peer ID")).setValue(
-      "peer:alice",
-    );
-    await getInputForLabel(wrapper, t("Validator endpoint")).setValue(
-      "https://validator.example",
-    );
-    await getInputForLabel(wrapper, t("Commission (bps)")).setValue("250");
-    await getInputForLabel(wrapper, t("Self stake (XOR)")).setValue("3");
+      await getInputForLabel(wrapper, t("Consensus peer ID")).setValue(
+        "peer:alice",
+      );
+      await getInputForLabel(wrapper, t("Validator endpoint")).setValue(
+        "https://validator.example",
+      );
+      await getInputForLabel(wrapper, t("Commission (%)")).setValue(commission);
+      await getInputForLabel(wrapper, t("Self stake (XOR)")).setValue("3");
 
-    const payloadPreview = wrapper.find(".staking-json-preview").text();
-    expect(payloadPreview).toContain('"initial_stake": "3"');
-    expect(payloadPreview).not.toContain("self_stake");
+      const joinButton = wrapper
+        .findAll("button")
+        .find((node) => node.text() === t("Join consensus"));
+      if (!joinButton) {
+        throw new Error("Join consensus button not found");
+      }
+      await joinButton.trigger("click");
+      await flushPromises();
 
-    const joinButton = wrapper
-      .findAll("button")
-      .find((node) => node.text() === t("Join consensus"));
-    if (!joinButton) {
-      throw new Error("Join consensus button not found");
-    }
-    await joinButton.trigger("click");
-    await flushPromises();
+      expect(prepareStakingMock).toHaveBeenCalledWith({
+        context: expectedContext,
+        action: {
+          kind: "registration",
+          peerId: "peer:alice",
+          amount: "3",
+          endpoint: "https://validator.example",
+          delegation: commissionBps === null ? null : { commissionBps },
+        },
+      });
+      expect(document.querySelector("dialog")?.textContent).toContain(
+        commissionBps === null
+          ? t("Not accepting stake")
+          : `${commissionBps / 100}%`,
+      );
+      await confirm();
+      expect(wrapper.text()).toContain("a".repeat(64));
+      expect(wrapper.text()).toContain("finalized in block 17");
+    },
+  );
 
-    expect(registerPublicLaneValidatorMock).toHaveBeenCalledWith({
-      toriiUrl: "http://localhost:8080",
-      chainId: "chain",
-      networkId: NETWORK_ID,
-      networkPrefix: 369,
-      laneId: 7,
-      validatorAccountId: "alice@wonderland",
-      stakeAccountId: "alice@wonderland",
-      peerId: "peer:alice",
-      selfStake: "3",
-      metadata: {
-        endpoint: "https://validator.example",
-        commission_bps: 250,
-      },
-    });
-    expect(
-      registerPublicLaneValidatorMock.mock.calls[0]?.[0],
-    ).not.toHaveProperty("privateKeyHex");
-    expect(wrapper.text()).toContain("a".repeat(64));
-    expect(wrapper.text()).toContain("finalized in block 17");
-  });
+  it.each(["-1", "0.001", "100.01", "101", "1e2", "10000"])(
+    "rejects invalid registration commission '%s'",
+    async (commission) => {
+      const wrapper = mountView();
+      await flushPromises();
+      await getInputForLabel(wrapper, t("Consensus peer ID")).setValue(
+        "peer:alice",
+      );
+      await getInputForLabel(wrapper, t("Self stake (XOR)")).setValue("3");
+      await getInputForLabel(wrapper, t("Commission (%)")).setValue(commission);
+      const join = wrapper
+        .findAll("button")
+        .find((node) => node.text() === t("Join consensus"));
+      await join!.trigger("click");
+      await flushPromises();
+      expect(prepareStakingMock).not.toHaveBeenCalled();
+      expect(wrapper.text()).toContain(
+        t("Enter a commission from 0% to 100% with up to two decimal places."),
+      );
+    },
+  );
 
   it("opens an accessible validator chooser from Change and keeps operator tools closed", async () => {
     const wrapper = mountView();
@@ -1133,7 +1196,7 @@ describe("StakingView", () => {
           ],
         }),
     );
-    finalizePublicLaneUnbondMock.mockResolvedValue(finalizedTransaction("d"));
+    confirmStakingMock.mockResolvedValue(finalizedTransaction("d"));
 
     const wrapper = mountView();
     await flushPromises();
@@ -1155,24 +1218,211 @@ describe("StakingView", () => {
     await withdrawButton.trigger("click");
     await flushPromises();
 
-    expect(finalizePublicLaneUnbondMock).toHaveBeenCalledWith({
-      toriiUrl: "http://localhost:8080",
-      chainId: "chain",
-      networkId: NETWORK_ID,
-      networkPrefix: 369,
-      laneId: 7,
-      stakeAccountId: "alice@wonderland",
-      validator: "validator@wonderland",
-      requestId: "unbond-1",
+    expect(prepareStakingMock).toHaveBeenCalledWith({
+      context: expectedContext,
+      action: {
+        kind: "finalize_unbond",
+        validator: "validator@wonderland",
+        requestId: "unbond-1",
+      },
     });
-    expect(finalizePublicLaneUnbondMock.mock.calls[0]?.[0]).not.toHaveProperty(
-      "privateKeyHex",
-    );
+    await confirm();
     expect(wrapper.text()).toContain(
       t("Withdrawal finalized in block {block}: {hash}", {
         block: 17,
         hash: "d".repeat(64),
       }),
+    );
+  });
+
+  it("keeps the NPoS page on lane zero and never falls back to a committee", async () => {
+    const wrapper = mountView("alice@wonderland", { npos: true });
+    await flushPromises();
+    expect(wrapper.text()).toContain(t("NPoS staking requires public lane 0."));
+    expect(getNexusPublicLaneValidatorsMock).not.toHaveBeenCalled();
+    expect(wrapper.get(".stake-submit").attributes("disabled")).toBeDefined();
+  });
+
+  const configureNpos = () => {
+    getNexusLifecycleMock.mockResolvedValue({
+      lanes: [
+        { id: 4, dataspace_id: "1", visibility: "public", alias: "Local" },
+        { id: 0, dataspace_id: "5", visibility: "public", alias: "Global" },
+      ],
+    });
+    const validator = {
+      lane_id: 0,
+      authority_source: "staking",
+      peer_id: "peer:closed",
+      validator: "closed",
+      total_stake: "40",
+      self_stake: "10",
+      status: { type: "Active" },
+      metadata: {},
+    };
+    getNexusPublicLaneValidatorsMock.mockResolvedValue({
+      lane_id: 0,
+      total: 3,
+      items: [
+        validator,
+        {
+          ...validator,
+          validator: "alpha",
+          peer_id: "peer:first",
+          metadata: terms,
+        },
+        {
+          ...validator,
+          validator: "beta",
+          peer_id: "peer:second",
+          metadata: {
+            operator_commission_bps: 0,
+          },
+        },
+      ],
+    });
+    getNexusPublicLaneStakeMock.mockResolvedValue({
+      lane_id: 0,
+      total: 0,
+      items: [],
+    });
+  };
+  it("focuses the rewards summary only once when opened from Wallet", async () => {
+    const previousHash = window.location.hash;
+    window.location.hash = "#/staking#staking-rewards";
+    try {
+      const wrapper = mountView();
+      await flushPromises();
+      expect(document.activeElement).toBe(
+        wrapper.get("#staking-rewards").element,
+      );
+      const amount = getInputForLabel(wrapper, t("Amount (XOR)"))
+        .element as HTMLInputElement;
+      amount.focus();
+      await switchToBob();
+      expect(document.activeElement).toBe(amount);
+    } finally {
+      window.location.hash = previousHash;
+    }
+  });
+
+  it("searches the directory and prepares only the selected validator's exact terms", async () => {
+    configureNpos();
+    const wrapper = mountView("alice@wonderland", { npos: true });
+    await flushPromises();
+    expect(getNexusPublicLaneValidatorsMock).toHaveBeenCalledWith({
+      toriiUrl: expectedContext.toriiUrl,
+      laneId: 0,
+    });
+    expect(wrapper.get(".selected-identity").text()).toContain("alpha");
+    await wrapper.get('input[type="checkbox"]').setValue(true);
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(2);
+    const search = wrapper.get('input[type="search"]');
+    await search.setValue("nothing");
+    expect(wrapper.text()).toContain(t("No matching validators."));
+    await search.setValue("SECOND");
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(1);
+    await wrapper.get('[role="option"]').trigger("click");
+    await flushPromises();
+    const amount = getInputForLabel(wrapper, t("Amount (XOR)"));
+    await wrapper.get(".amount-max").trigger("click");
+    expect((amount.element as HTMLInputElement).value).toBe("10");
+    await amount.setValue("10.000000001");
+    await wrapper.get(".stake-submit").trigger("click");
+    expect(prepareStakingMock).not.toHaveBeenCalled();
+    await amount.setValue("9.00");
+    await wrapper.get(".stake-submit").trigger("click");
+    await flushPromises();
+    expect(prepareStakingMock).toHaveBeenCalledWith({
+      context: { ...expectedContext, laneId: 0 },
+      action: {
+        kind: "bond",
+        amount: "9",
+        validator: "beta",
+        peerId: "peer:second",
+        delegation: { commissionBps: 0 },
+      },
+    });
+    expect(document.querySelector("dialog")?.textContent).toContain("beta");
+    expect(document.querySelector("dialog")?.textContent).toContain("0%");
+    await switchToBob();
+    expect(document.querySelector("dialog")).toBeNull();
+    expect(cancelStakingMock).toHaveBeenCalledOnce();
+    expect(confirmStakingMock).not.toHaveBeenCalled();
+  });
+
+  it("re-quotes Max after reserving the maximum fee, and never silently reduces a typed amount", async () => {
+    configureNpos();
+    const wrapper = mountView("alice@wonderland", { npos: true });
+    await flushPromises();
+    const withFee = ({ context, action }: any) => ({
+      context,
+      action,
+      token: "max",
+      amount: action.amount,
+      fees: [],
+      validUntilHeight: "33",
+      maximumDebits: [
+        {
+          assetDefinitionId: XOR_ASSET_DEFINITION_ID,
+          maximumAmount: action.amount === "10" ? "10.01" : "10",
+        },
+      ],
+    });
+    prepareStakingMock.mockImplementation(withFee);
+    await getInputForLabel(wrapper, t("Amount (XOR)")).setValue("10");
+    await wrapper.get(".stake-submit").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain(
+      t("Stake and fees exceed your available XOR."),
+    );
+    expect(prepareStakingMock).toHaveBeenCalledTimes(1);
+    await wrapper.get(".amount-max").trigger("click");
+    await wrapper.get(".stake-submit").trigger("click");
+    await flushPromises();
+    expect(
+      prepareStakingMock.mock.calls.map(([input]) => input.action.amount),
+    ).toEqual(["10", "10", "9.99"]);
+    expect(document.querySelector("dialog")?.textContent).toContain("9.99 XOR");
+    expect(confirmStakingMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects excess precision and queued receipts, and omits delegation on self stake", async () => {
+    configureNpos();
+    const wrapper = mountView("alpha", { npos: true });
+    await flushPromises();
+    const amount = getInputForLabel(wrapper, t("Amount (XOR)"));
+    await amount.setValue("0.0000000001");
+    await wrapper.get(".stake-submit").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain(t("Use up to 9 decimal places."));
+    expect(prepareStakingMock).not.toHaveBeenCalled();
+    await amount.setValue("1");
+    await wrapper.get(".stake-submit").trigger("click");
+    await flushPromises();
+    expect(prepareStakingMock.mock.calls[0][0].action.delegation).toBeNull();
+    confirmStakingMock.mockResolvedValue({
+      hash: "a".repeat(64),
+      finality: { status: "queued" },
+    });
+    await confirm();
+    expect(wrapper.find(".message.success").exists()).toBe(false);
+    expect(wrapper.find(".message.error").exists()).toBe(true);
+  });
+
+  it("does not accept a positive pending reward below the claim threshold", async () => {
+    getNexusPublicLaneRewardsMock.mockResolvedValue({
+      items: [
+        { claimable: false, amount: "0.001", asset: XOR_ASSET_DEFINITION_ID },
+      ],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(
+      wrapper.get("#staking-panel-rewards button").attributes("disabled"),
+    ).toBeDefined();
+    expect(getStatForLabel(wrapper, t("Claimable amount")).text()).toContain(
+      "0 XOR",
     );
   });
 
@@ -1186,15 +1436,12 @@ describe("StakingView", () => {
       self_stake: "10",
       status: {
         type: "Active" as const,
-        activates_at_epoch: null,
-        reason: null,
-        releases_at_ms: null,
-        slash_id: null,
       },
-      activation_epoch: null,
-      activation_height: null,
-      last_reward_epoch: null,
-      metadata: {},
+      activation_height: 1,
+      election_exit_height: null,
+      deactivation_height: null,
+      authority_source: "staking",
+      metadata: terms,
     }));
     getNexusPublicLaneValidatorsMock.mockResolvedValue({
       lane_id: 7,

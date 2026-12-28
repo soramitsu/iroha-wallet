@@ -11,7 +11,7 @@ export type ParsedAssetReference = {
   accountId: string;
 };
 
-const SORA_XOR_ASSET_DEFINITION_ID = "6TEAJqbb8oEPmLncoNiMRbLEK6tw";
+export const SORA_XOR_ASSET_DEFINITION_ID = "6TEAJqbb8oEPmLncoNiMRbLEK6tw";
 
 const trimString = (value: unknown): string => String(value ?? "").trim();
 

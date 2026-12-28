@@ -535,8 +535,12 @@ const CONCEPT_ALIASES: Readonly<
   council: [
     "ballot",
     "challenge",
+    "committee",
     "council",
+    "court",
     "governance",
+    "judge",
+    "jury",
     "parliament",
     "referendum",
     "sortition",

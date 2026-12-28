@@ -1,6 +1,6 @@
 # AGENT NOTES — iroha-demo-javascript
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Contract policy
 
@@ -93,8 +93,25 @@ active development.
 - Staking: Nexus lifecycle v1 and exact public-lane schemas. New unbond
   scheduling is disabled while no public policy contract exists; do not use
   `/v1/configuration`.
-- Governance: authenticated `/v1/gov/capabilities` and the current
-  attempt-and-transition contract. Proposal-era compatibility flows are absent.
+- Parliament (`/governance`): citizenship, citizen referenda and the caller's own
+  Parliament seats. Signed account reads (`/v1/gov/citizenship/release`,
+  `/v1/gov/referenda`, `/v1/gov/parliament/attempts`) say what this account may
+  do now; never re-derive eligibility, minimums or legal actions in the wallet.
+  Instructions come from the SDK builders in `electron/civicActions.ts`, one per
+  transaction, and go through `CivicActionReviewBoundary`.
+  A ballot has one choice for good: casting another side is slashed by the
+  ledger, so the UI offers only "strengthen" once a ballot exists.
+- A civic or court read refused with 403 `canonical_account_not_registered`
+  comes from an account the ledger does not hold yet: both pages show it the way
+  to its first funds. `electron/ledgerAccount.ts` alone recognizes it, by status
+  and code; never match on message text or on `query_validation_failed`.
+- Binding jury ballots are shown but not offered: Iroha keeps them off behind the
+  owner's ballot qualification gate. Do not work around it.
+- Courts (`/courts`): marketplace escrows, their disputes and the on-chain
+  ruling. Only a holder of `CanResolveEscrowDispute` gets the docket (Torii
+  answers 403 `court_permission_required`, which the bridge turns into null). A
+  ruling divides exactly the escrowed amount. Evidence files never leave the
+  device; only their Iroha hash is signed.
 - IrohaConnect execution-request corridor: relay frames above the 512 KiB
   ceiling are read only inside an approved session with a free request slot,
   only as app-to-wallet ciphertext, and are admitted only when the SDK reviews
@@ -141,6 +158,14 @@ active development.
   `electron/connectTransactionReviewRunner.ts` (main) and
   `electron/connectTransactionReviewWorker.ts` (worker entry, built to
   `dist/main/connectTransactionReviewWorker.mjs`): off-thread Connect review.
+- `electron/civicActions.ts`: every citizenship, vote, seat and court instruction,
+  built from one exact-field action, and its review boundary.
+- `electron/civicReads.ts`: the six signed Parliament and court reads. Its spec
+  runs them over loopback HTTP with Torii's own recorded answers.
+- `electron/transactionReview.ts`: the quote, review, sign and finality steps that
+  transfers and civic actions share.
+- `src/stores/civicAction.ts` and `src/components/civic/CivicActionDialog.vue`:
+  the single prepare, review, confirm and recover flow behind both pages.
 - `src/services/iroha.ts`: renderer-facing typed bridge.
 - `src/types/iroha.d.ts`: exposed current bridge schemas.
 - `src/stores/session.ts`: persisted non-secret wallet/network state.

@@ -170,6 +170,26 @@ const normalizeExpectedHash = (value: string): string => {
   return value;
 };
 
+/** Convert the lowercase digest projection of an Iroha Hash to its typed literal. */
+export const formatIrohaHashLiteral = (hex: string): string => {
+  if (!/^[0-9a-f]{63}[13579bdf]$/u.test(hex)) {
+    throw new Error("Expected a marked lowercase 32-byte Iroha hash.");
+  }
+  const body = hex.toUpperCase();
+  // Native Hash::FastJsonWrite uses CRC16-CCITT-FALSE over this exact tag/body.
+  let crc = 0xffff;
+  for (const byte of Buffer.from(`hash:${body}`, "ascii")) {
+    crc ^= byte << 8;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc =
+        (crc & 0x8000) !== 0
+          ? ((crc << 1) ^ 0x1021) & 0xffff
+          : (crc << 1) & 0xffff;
+    }
+  }
+  return `hash:${body}#${crc.toString(16).toUpperCase().padStart(4, "0")}`;
+};
+
 /** Decode only the current typed Hash JSON wire literal into its explicit digest projection. */
 export const explorerHashHex = (value: unknown, label: string): string => {
   const match =
@@ -185,18 +205,7 @@ export const explorerHashHex = (value: unknown, label: string): string => {
       `${label} must be a canonical marked Iroha Hash literal.`,
     );
   }
-  // Native Hash::FastJsonWrite uses CRC16-CCITT-FALSE over this exact tag/body.
-  let crc = 0xffff;
-  for (const byte of Buffer.from(`hash:${match[1]}`, "ascii")) {
-    crc ^= byte << 8;
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc =
-        (crc & 0x8000) !== 0
-          ? ((crc << 1) ^ 0x1021) & 0xffff
-          : (crc << 1) & 0xffff;
-    }
-  }
-  if (crc.toString(16).toUpperCase().padStart(4, "0") !== match[2]) {
+  if (formatIrohaHashLiteral(match[1].toLowerCase()) !== value) {
     throw new TransactionFinalityIntegrityError(
       `${label} has an invalid Hash checksum.`,
     );

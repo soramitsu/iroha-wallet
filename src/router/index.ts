@@ -18,6 +18,7 @@ export const NETWORK_HUB_PATH = "/network";
 export const APP_NAV_GROUPS: readonly AppNavGroupDefinition[] = [
   { id: "daily", labelKey: "Daily", order: 10 },
   { id: "grow", labelKey: "Grow", order: 20 },
+  { id: "civic", labelKey: "Civic", order: 25 },
   { id: "services", labelKey: "Services", order: 30 },
 ];
 
@@ -70,7 +71,7 @@ const appRoutes = [
     component: () => import("@/views/NetworkView.vue"),
     meta: appRouteMeta({
       titleKey: "Network",
-      subtitleKey: "Explorer, governance, bridge, and offline status",
+      subtitleKey: "Explorer, bridge, and offline status",
       navLabelKey: "Network",
       navGroup: "system",
       navOrder: 40,
@@ -166,18 +167,46 @@ const appRoutes = [
     }),
   },
   {
+    path: "/staking/validators",
+    component: () => import("@/views/ValidatorStakingView.vue"),
+    meta: appRouteMeta({
+      titleKey: "Validators",
+      subtitleKey: "Nominated proof of stake",
+      navLabelKey: "Validators",
+      navGroup: "grow",
+      navOrder: 20,
+      icon: "staking",
+      requiresAccount: true,
+      navPlacement: "hidden",
+      navParent: "/staking",
+    }),
+  },
+  {
     path: "/governance",
     component: () => import("@/views/ParliamentView.vue"),
     meta: appRouteMeta({
-      titleKey: "Governance",
-      subtitleKey: "Read-only Parliament workspace",
-      navLabelKey: "Governance",
-      navGroup: "system",
-      navOrder: 60,
+      titleKey: "Parliament",
+      subtitleKey: "Citizenship, public votes, and your duties",
+      navLabelKey: "Parliament",
+      navGroup: "civic",
+      navOrder: 10,
       icon: "governance",
       requiresAccount: true,
-      navPlacement: "hidden",
-      navParent: NETWORK_HUB_PATH,
+      navPlacement: "primary",
+    }),
+  },
+  {
+    path: "/courts",
+    component: () => import("@/views/CourtsView.vue"),
+    meta: appRouteMeta({
+      titleKey: "Courts",
+      subtitleKey: "Protected sales and fair decisions",
+      navLabelKey: "Courts",
+      navGroup: "civic",
+      navOrder: 20,
+      icon: "courts",
+      requiresAccount: true,
+      navPlacement: "primary",
     }),
   },
   {

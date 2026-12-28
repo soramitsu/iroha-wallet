@@ -76,12 +76,24 @@ const FEATURE_OPERATION_REQUIREMENTS: Record<
     ...FINALIZED_TRANSACTION_OPERATIONS,
   ],
   governanceWrites: [
-    "POST /v1/gov/citizens/draft",
-    "POST /v1/gov/parliament/attempts/draft",
-    "POST /v1/gov/parliament/transitions/draft",
+    "GET /v1/gov/capabilities",
+    "GET /v1/gov/citizenship/release",
+    "GET /v1/gov/parliament/attempts",
+    "GET /v1/gov/referenda",
     ...FINALIZED_TRANSACTION_OPERATIONS,
   ],
-  stakingWrites: FINALIZED_TRANSACTION_OPERATIONS,
+  courtWrites: [
+    "GET /v1/gov/court/disputes",
+    "GET /v1/gov/escrows",
+    "GET /v1/gov/escrows/{escrow_id}",
+    ...FINALIZED_TRANSACTION_OPERATIONS,
+  ],
+  stakingWrites: [
+    "GET /v1/nexus/public-lanes/{lane_id}/validators",
+    "GET /v1/nexus/public-lanes/{lane_id}/stake",
+    "POST /v1/nexus/staking/prepare",
+    ...FINALIZED_TRANSACTION_OPERATIONS,
+  ],
   subscriptionWrites: [
     "GET /v1/subscriptions/plans",
     "GET /v1/subscriptions/{subscription_id}",
