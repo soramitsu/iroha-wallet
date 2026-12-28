@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolateNativeGitTransport } from "./iroha-native-git.mjs";
 
 /** Admit only this wallet build's fixed native output against its exact sibling source. */
 export const configureCurrentWalletNative = () => {
+  isolateNativeGitTransport();
   const projectRoot = fileURLToPath(new URL("../", import.meta.url));
   const packageRoot = join(projectRoot, "dist");
   const nativeCheck = spawnSync(

@@ -1,12 +1,8 @@
+import { createStakingBridge } from "./stakingReview";
+import type { StakingContext } from "../src/types/staking";
 import type { AccountSecretMaterial as SigningMaterial } from "./secureVault";
 import { requireClipboardText } from "./clipboard";
 import { fetchRegisteredAccountSigningKey } from "./accountSigningKeyLookup";
-import { requireSameIrohaConnectWalletContext } from "./irohaConnectBoundary";
-import {
-  signConnectRawRequestV1,
-  walletOffchainSigningPublicKeyHexV1,
-  type RegisteredAccountSigningKey,
-} from "./offchainSigningKey";
 import { parseIrohaConnectDeepLink } from "./deepLink";
 import {
   IROHA_CONNECT_TAKE_DEEP_LINK_CHANNEL,
@@ -27,14 +23,26 @@ import {
 } from "./accountActivity";
 import { appearanceBridge } from "./appearancePreload";
 import { contextBridge, ipcRenderer } from "electron";
+import { AssetTransferReviewBoundary } from "./assetTransferReview";
 import {
-  AssetTransferReviewBoundary,
-  AssetTransferRejectedError,
-} from "./assetTransferReview";
+  TransactionRejectedError,
+  type TransactionReviewDependencies,
+} from "./transactionReview";
 import type {
   AssetTransferContext,
   PrepareAssetTransferInput,
 } from "../src/types/assetTransfer";
+import {
+  buildCivicInstruction,
+  civicActionFeature,
+  CivicActionReviewBoundary,
+  requireCivicAction,
+} from "./civicActions";
+import type {
+  CivicReadContext,
+  PrepareCivicActionInput,
+} from "../src/types/parliament";
+import type { TransactionReviewContext } from "../src/types/transactionReview";
 import {
   assembleSoracloudHfSharedLeaseJoinRequest,
   buildSoracloudHfSharedLeaseJoinDraft,
@@ -63,10 +71,7 @@ import {
   sign,
   supportedCryptoAlgorithms,
 } from "@iroha/iroha-js/crypto";
-import {
-  DEFAULT_SIGNING_ALGORITHM,
-  signingAlgorithmLabel,
-} from "../src/utils/signingAlgorithms";
+import { DEFAULT_SIGNING_ALGORITHM } from "../src/utils/signingAlgorithms";
 import {
   mnemonicToPrivateKeyHex,
   normalizeMnemonicPhrase,
@@ -78,6 +83,7 @@ import {
   normalizePublicLaneRewardsPayload,
   normalizePublicLaneStakePayload,
   normalizePublicLaneValidatorsPayload,
+  readPublicLaneResponse,
   readApiErrorDetail,
   type NexusLifecycleView,
 } from "./preload-utils";
@@ -155,11 +161,18 @@ import type {
   EndpointNetworkContext,
 } from "../src/types/endpointInspection";
 import { createOffThreadConnectTransactionReviewer } from "./connectTransactionReviewClient";
+import { createCivicReads } from "./civicReads";
+import { verifyCivicOffer } from "./civicOffer";
 import {
   IROHA_CONNECT_CONFIRMATION_CHANNEL,
   IrohaConnectBoundary,
   type IrohaConnectWalletContext,
 } from "./irohaConnectBoundary";
+import {
+  IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL,
+  IROHA_CONNECT_KEY_OPERATION_CHANNEL,
+} from "./irohaConnectKeyOperations";
+import { createIrohaConnectSigners } from "./irohaConnectSigners";
 import {
   SORACLOUD_LEASE_JOIN_CONFIRMATION_CHANNEL,
   requireExactSoraCloudJoinInstruction,
@@ -171,7 +184,6 @@ import {
 import {
   buildCanonicalInstructionFeeQuoteRequest,
   buildSingleKeyAuthorityWitness,
-  resolveCanonicalInstructionWireInput,
 } from "./transactionFeeQuote";
 import {
   decryptKaigiPayload,
@@ -184,6 +196,10 @@ import {
   type KaigiSealedBox,
   type KaigiSecretBox,
 } from "./kaigiCrypto";
+import {
+  KaigiSignalEndpointFault,
+  collectKaigiAnswerSignals,
+} from "./kaigiSignalCollection";
 import {
   requireKaigiCallId,
   requireKaigiInviteSecretBase64Url,
@@ -206,10 +222,8 @@ import {
 } from "./accountAssets";
 import { normalizeCanonicalAssetDefinitionId } from "./assetDefinitionId";
 import { parseCanonicalQuantity } from "../src/utils/quantity";
-import {
-  parseGovernanceCapabilitiesV1,
-  type GovernanceCapabilitiesV1,
-} from "./governanceCapabilities";
+import type { GovernanceCapabilitiesV1 } from "./governanceCapabilities";
+import { fetchSignedGovernanceCapabilities } from "./governanceCapabilitiesRead";
 import { SubscriptionMutationBoundary } from "./subscriptionMutationBoundary";
 import {
   classifySubscriptionStateConfirmation,
@@ -725,23 +739,6 @@ window.addEventListener("pagehide", () => {
   void ipcRenderer.invoke("wallet-files:cancel");
 });
 
-const CONNECT_SIGNING_ALGORITHM_CODES = new Map<string, number>([
-  ["ed25519", 0],
-  ["secp256k1", 1],
-  ["ml-dsa", 4],
-]);
-
-const getConnectSigningAlgorithmCode = (algorithm: string): number => {
-  const normalized = normalizeBridgeSigningAlgorithm(algorithm);
-  const code = CONNECT_SIGNING_ALGORITHM_CODES.get(normalized);
-  if (code === undefined) {
-    throw new Error(
-      `IrohaConnect does not support ${signingAlgorithmLabel(normalized)} signatures yet.`,
-    );
-  }
-  return code;
-};
-
 const normalizeSigningMaterial = (
   material: SigningMaterial,
 ): SigningMaterial => ({
@@ -814,44 +811,10 @@ const resolveAuthenticatedAccountRead = async (
 };
 
 const normalizeLaneId = (laneId: number) => {
-  if (!Number.isInteger(laneId) || laneId < 0) {
-    throw new Error("laneId must be a non-negative integer.");
+  if (!Number.isInteger(laneId) || laneId < 0 || laneId > 0xffff_ffff) {
+    throw new Error("laneId must be an unsigned 32-bit integer.");
   }
   return laneId;
-};
-
-const normalizePositiveEpoch = (value: number, label: string) => {
-  if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`${label} must be a non-negative integer.`);
-  }
-  return value;
-};
-
-const normalizeAmount = (value: string, label: string) => {
-  const amount = value.trim();
-  if (!/^\d+(\.\d+)?$/.test(amount)) {
-    throw new Error(`${label} must be a numeric string.`);
-  }
-  if (/^0+(\.0+)?$/.test(amount)) {
-    throw new Error(`${label} must be greater than zero.`);
-  }
-  return amount;
-};
-
-const normalizeNonEmptyString = (value: string, label: string) => {
-  const normalized = value.trim();
-  if (!normalized) {
-    throw new Error(`${label} is required.`);
-  }
-  return normalized;
-};
-
-const normalizeRequestId = (value: string) => {
-  const requestId = value.trim();
-  if (!requestId) {
-    throw new Error("requestId must be a non-empty string.");
-  }
-  return requestId;
 };
 
 const binaryToBuffer = (
@@ -1540,6 +1503,42 @@ const fetchJson = async (
   }
   const payload = (await response.json()) as unknown;
   return ensureObjectResponse(payload, label);
+};
+
+const fetchPublicLanePayload = async (endpoint: string, label: string) => {
+  const response = await fetchGetResponse(endpoint, label);
+  if (!response.ok) throw await createApiRequestError(response, label);
+  return readPublicLaneResponse(response, label);
+};
+
+const fetchPublicLaneValidators = async (toriiUrl: string, laneId: number) => {
+  const endpoint = buildNexusEndpoint(
+    toriiUrl,
+    `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/validators`,
+  );
+  const payload = await fetchPublicLanePayload(
+    endpoint,
+    "Public lane validators",
+  );
+  return normalizePublicLaneValidatorsPayload(payload, laneId);
+};
+
+const fetchPublicLaneStake: IrohaBridge["getNexusPublicLaneStake"] = async ({
+  toriiUrl,
+  laneId,
+  validator,
+}) => {
+  const filter =
+    validator === undefined
+      ? undefined
+      : normalizeCanonicalAccountIdLiteral(validator, "validator");
+  const endpoint = buildNexusEndpoint(
+    toriiUrl,
+    `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/stake`,
+    { validator: filter },
+  );
+  const payload = await fetchPublicLanePayload(endpoint, "Public lane stake");
+  return normalizePublicLaneStakePayload(payload, laneId, filter);
 };
 
 const fetchNexusLifecycle = async (
@@ -3164,8 +3163,8 @@ const quoteAndSubmitInstructions = async (input: {
   return transactionSubmissionResult(submission);
 };
 
-const withAssetTransferSigningMaterial = async <T>(
-  context: AssetTransferContext,
+const withReviewSigningMaterial = async <T>(
+  context: TransactionReviewContext,
   run: (
     privateKey: Buffer,
     signingAlgorithm: typeof DEFAULT_SIGNING_ALGORITHM,
@@ -3173,10 +3172,10 @@ const withAssetTransferSigningMaterial = async <T>(
 ): Promise<T> => {
   const material = await resolveSigningMaterial({
     accountId: context.accountId,
-    operationLabel: "Asset transfer",
+    operationLabel: "Transaction signing",
   });
   if (material.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-    throw new Error("Asset transfers currently require an Ed25519 wallet.");
+    throw new Error("Reviewed transactions require an Ed25519 wallet.");
   }
   const privateKey = hexToBuffer(material.privateKeyHex, "privateKeyHex");
   try {
@@ -3258,83 +3257,74 @@ const prepareAssetTransferDraft = async (
     sourceAssetHoldingLiteral,
     "sourceAssetHoldingId",
   );
-  return withAssetTransferSigningMaterial(
-    context,
-    async (privateKey, algorithm) => {
-      signal.throwIfAborted();
-      const request = buildCanonicalInstructionFeeQuoteRequest({
-        networkId: context.networkId,
-        networkPrefix: context.networkPrefix,
-        authority: accountId,
-        instructions: [
-          buildTransferAssetInstruction({
-            sourceAssetHoldingId,
-            quantity,
-            destinationAccountId,
-          }),
-        ],
-        metadata: memo ? { memo } : {},
-        privateKey,
-        privateKeyAlgorithm: algorithm,
-      });
-      const quote = await getClient(
-        context.toriiUrl,
-        undefined,
-        context,
-      ).quoteFees(request.payload, {
-        canonicalAuth: request.canonicalAuth,
-        authorityWitness: request.authorityWitness,
-        signal,
-      });
-      return {
-        context,
-        transfer: { destinationAccountId, assetDefinitionId, quantity, memo },
-        draft: request.payload,
-        quote,
-      };
-    },
-  );
+  return withReviewSigningMaterial(context, async (privateKey, algorithm) => {
+    signal.throwIfAborted();
+    const request = buildCanonicalInstructionFeeQuoteRequest({
+      networkId: context.networkId,
+      networkPrefix: context.networkPrefix,
+      authority: accountId,
+      instructions: [
+        buildTransferAssetInstruction({
+          sourceAssetHoldingId,
+          quantity,
+          destinationAccountId,
+        }),
+      ],
+      metadata: memo ? { memo } : {},
+      privateKey,
+      privateKeyAlgorithm: algorithm,
+    });
+    const quote = await getClient(
+      context.toriiUrl,
+      undefined,
+      context,
+    ).quoteFees(request.payload, {
+      canonicalAuth: request.canonicalAuth,
+      authorityWitness: request.authorityWitness,
+      signal,
+    });
+    return {
+      context,
+      transfer: { destinationAccountId, assetDefinitionId, quantity, memo },
+      draft: request.payload,
+      quote,
+    };
+  });
 };
 
-const assetTransferReviews = new AssetTransferReviewBoundary({
-  prepare: prepareAssetTransferDraft,
-  async verifyContext(context, signal) {
-    await assertWriteConnectionMatchesEndpoint({
-      ...context,
-      feature: "assetTransfers",
-    });
-    signal.throwIfAborted();
-  },
+/** Quote, sign, submit and finality steps shared by every reviewed action. */
+const reviewedTransactionSteps: Omit<
+  TransactionReviewDependencies<never, object>,
+  "prepare" | "verifyContext"
+> = {
   quote: (draft, context, signal) =>
-    withAssetTransferSigningMaterial(context, (privateKey, algorithm) =>
+    withReviewSigningMaterial(context, (privateKey, algorithm) =>
       getClient(context.toriiUrl, undefined, context).quoteFees(draft, {
         canonicalAuth: { accountId: context.accountId, privateKey },
         authorityWitness: buildSingleKeyAuthorityWitness(privateKey, algorithm),
         signal,
       }),
     ),
-  sign: (draft, quote, context) =>
-    withAssetTransferSigningMaterial(
-      context,
-      (privateKey, signingAlgorithm) => {
-        const signed = signQuotedTransactionPayload({
-          payload: draft,
-          quotedFeePayment: quote.intent,
-          networkId: NetworkId.parse(context.networkId),
-          privateKey,
-          privateKeyAlgorithm: signingAlgorithm,
-        });
-        return {
-          signedTransaction: signed.signedTransaction,
-          hash: hashSignedTransactionHex(signed.signedTransaction),
-        };
-      },
-    ),
+  sign: (draft, quote, context, signal) =>
+    withReviewSigningMaterial(context, (privateKey, signingAlgorithm) => {
+      signal.throwIfAborted();
+      const signed = signQuotedTransactionPayload({
+        payload: draft,
+        quotedFeePayment: quote.intent,
+        networkId: NetworkId.parse(context.networkId),
+        privateKey,
+        privateKeyAlgorithm: signingAlgorithm,
+      });
+      return {
+        signedTransaction: signed.signedTransaction,
+        hash: hashSignedTransactionHex(signed.signedTransaction),
+      };
+    }),
   async submit(signedTransaction, context) {
     await getClient(context.toriiUrl).submitTransaction(signedTransaction);
   },
   waitForFinality: (hash, context) =>
-    withAssetTransferSigningMaterial(context, async (privateKey) => {
+    withReviewSigningMaterial(context, async (privateKey) => {
       const auth = { ...context, privateKey };
       const finalized = await waitForTransactionFinalizedInBlock(
         context.toriiUrl,
@@ -3348,62 +3338,219 @@ const assetTransferReviews = new AssetTransferReviewBoundary({
               statusKind,
               auth,
             );
-            return new AssetTransferRejectedError(error.message);
+            return new TransactionRejectedError(error.message);
           },
         },
       );
       return transactionSubmissionResult({ hash, ...finalized });
     }),
   decodeQuantity: parseCanonicalQuantity,
+};
+
+const verifyReviewContext = async (
+  context: TransactionReviewContext,
+  feature: EndpointFeature,
+  signal: AbortSignal,
+) => {
+  await assertWriteConnectionMatchesEndpoint({ ...context, feature });
+  signal.throwIfAborted();
+};
+
+const assetTransferReviews = new AssetTransferReviewBoundary({
+  ...reviewedTransactionSteps,
+  prepare: prepareAssetTransferDraft,
+  verifyContext: (context, signal) =>
+    verifyReviewContext(context, "assetTransfers", signal),
 });
 
-window.addEventListener("pagehide", () => assetTransferReviews.cancel({}));
+const civicReads = createCivicReads(resolveAuthenticatedAccountRead);
+const civicOfferReads = {
+  ...civicReads,
+  getGovernanceCapabilities: (input: CivicReadContext) =>
+    fetchGovernanceCapabilities(input),
+};
 
-const submitInstructionTransaction = async (input: {
-  toriiUrl: string;
-  chainId: string;
-  networkId: string;
-  authorityAccountId: string;
-  networkPrefix: number;
-  instruction:
-    | Record<string, unknown>
-    | ((authority: string) => Record<string, unknown>);
-}) => {
-  const chainId = input.chainId.trim();
-  if (!chainId) {
-    throw new Error("chainId is required.");
+const prepareCivicActionDraft = async (
+  input: PrepareCivicActionInput,
+  signal: AbortSignal,
+) => {
+  assertNoRendererWalletSigningFields(input, "Parliament and Courts action");
+  const allowed = [
+    "action",
+    "toriiUrl",
+    "networkId",
+    "networkPrefix",
+    "accountId",
+    "chainId",
+  ];
+  if (
+    Object.keys(input).length !== allowed.length ||
+    allowed.some((key) => !Object.hasOwn(input, key))
+  ) {
+    throw new Error("This action has missing or unsupported fields.");
   }
+  const { action: requested, toriiUrl, ...connection } = input;
+  const action = requireCivicAction(requested);
   const writeConnection = await assertWriteConnectionMatchesEndpoint({
-    toriiUrl: input.toriiUrl,
-    chainId,
-    networkId: input.networkId,
-    networkPrefix: input.networkPrefix,
-    accountId: input.authorityAccountId,
-    feature: "stakingWrites",
+    toriiUrl,
+    chainId: connection.chainId,
+    networkId: connection.networkId,
+    networkPrefix: connection.networkPrefix,
+    accountId: connection.accountId,
+    feature: civicActionFeature(action.kind),
   });
-  const wireInput = resolveCanonicalInstructionWireInput({
-    authorityAccountId: input.authorityAccountId,
-    networkPrefix: writeConnection.networkPrefix,
-    instruction: input.instruction,
-  });
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: wireInput.authority,
-    operationLabel: "Transaction submission",
-  });
-  const privateKey = hexToBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
+  signal.throwIfAborted();
+  const context: TransactionReviewContext = {
+    ...writeConnection,
+    toriiUrl,
+    accountId: normalizeCanonicalAccountIdLiteral(
+      connection.accountId,
+      "accountId",
+      writeConnection.networkPrefix,
+    ),
+  };
+  const { instruction, body } = buildCivicInstruction(
+    action,
+    context.accountId,
   );
-  return quoteAndSubmitInstructions({
-    toriiUrl: input.toriiUrl,
-    networkId: writeConnection.networkId,
-    authority: wireInput.authority,
-    networkPrefix: writeConnection.networkPrefix,
-    instructions: [wireInput.instruction],
-    privateKey,
-    signingAlgorithm: signingMaterial.signingAlgorithm,
+  await verifyCivicOffer(civicOfferReads, context, action, signal);
+  signal.throwIfAborted();
+  return withReviewSigningMaterial(context, async (privateKey, algorithm) => {
+    signal.throwIfAborted();
+    // The ledger accepts a ballot only as the sole instruction it was signed in.
+    const request = buildCanonicalInstructionFeeQuoteRequest({
+      networkId: context.networkId,
+      networkPrefix: context.networkPrefix,
+      authority: context.accountId,
+      instructions: [instruction],
+      metadata: {},
+      privateKey,
+      privateKeyAlgorithm: algorithm,
+    });
+    const quote = await getClient(
+      context.toriiUrl,
+      undefined,
+      context,
+    ).quoteFees(request.payload, {
+      canonicalAuth: request.canonicalAuth,
+      authorityWitness: request.authorityWitness,
+      signal,
+    });
+    return { ...body, context, draft: request.payload, quote };
   });
 };
+
+const civicActionReviews = new CivicActionReviewBoundary({
+  ...reviewedTransactionSteps,
+  prepare: prepareCivicActionDraft,
+  async verifyContext(context, signal, { action }) {
+    await verifyReviewContext(context, civicActionFeature(action.kind), signal);
+    await verifyCivicOffer(civicOfferReads, context, action, signal);
+  },
+});
+
+window.addEventListener("pagehide", () => {
+  assetTransferReviews.cancel({});
+  civicActionReviews.cancel({});
+});
+
+const withStakingSigningMaterial = async <T>(
+  context: StakingContext,
+  signal: AbortSignal,
+  run: (
+    privateKey: Buffer,
+    algorithm: ReturnType<typeof normalizeBridgeSigningAlgorithm>,
+  ) => Promise<T>,
+): Promise<T> => {
+  signal.throwIfAborted();
+  const material = await resolveSigningMaterial({
+    accountId: context.accountId,
+    operationLabel: "Staking",
+  });
+  const privateKey = hexToBuffer(material.privateKeyHex, "privateKeyHex");
+  try {
+    signal.throwIfAborted();
+    return await run(
+      privateKey,
+      normalizeBridgeSigningAlgorithm(material.signingAlgorithm),
+    );
+  } finally {
+    privateKey.fill(0);
+  }
+};
+
+const stakingBridge = createStakingBridge({
+  async verify(context) {
+    await assertWriteConnectionMatchesEndpoint({
+      ...context,
+      feature: "stakingWrites",
+    });
+  },
+  validators: fetchPublicLaneValidators,
+  stake: fetchPublicLaneStake,
+  client: (context) => getClient(context.toriiUrl, undefined, context),
+  quote: (context, instruction, signal) =>
+    withStakingSigningMaterial(
+      context,
+      signal,
+      async (privateKey, algorithm) => {
+        const request = buildCanonicalInstructionFeeQuoteRequest({
+          networkId: context.networkId,
+          networkPrefix: context.networkPrefix,
+          authority: context.accountId,
+          instructions: [instruction],
+          privateKey,
+          privateKeyAlgorithm: algorithm,
+        });
+        const quote = await getClient(
+          context.toriiUrl,
+          undefined,
+          context,
+        ).quoteFees(request.payload, {
+          canonicalAuth: request.canonicalAuth,
+          authorityWitness: request.authorityWitness,
+          signal,
+        });
+        return { draft: request.payload, quote };
+      },
+    ),
+  submit: (context, { draft, quote }, signal, checkQuote) =>
+    withStakingSigningMaterial(
+      context,
+      signal,
+      async (privateKey, algorithm) => {
+        // Recheck the height and fee intent for the exact reviewed bytes.
+        const fresh = await getClient(
+          context.toriiUrl,
+          undefined,
+          context,
+        ).quoteFees(draft, {
+          canonicalAuth: { accountId: context.accountId, privateKey },
+          authorityWitness: buildSingleKeyAuthorityWitness(
+            privateKey,
+            algorithm,
+          ),
+          signal,
+        });
+        checkQuote(fresh);
+        const signed = signQuotedTransactionPayload({
+          payload: draft,
+          quotedFeePayment: quote.intent,
+          networkId: NetworkId.parse(context.networkId),
+          privateKey,
+          privateKeyAlgorithm: algorithm,
+        });
+        const submission =
+          await submitSignedTransactionAndWaitForFinalizedBlock(
+            context.toriiUrl,
+            signed.signedTransaction,
+            { ...context, privateKey, signingAlgorithm: algorithm },
+          );
+        return transactionSubmissionResult(submission);
+      },
+    ),
+});
+window.addEventListener("pagehide", stakingBridge.cancelStaking);
 
 const fetchGovernanceCapabilities = async (
   input: AuthenticatedAccountReadInput,
@@ -3418,34 +3565,16 @@ const fetchGovernanceCapabilities = async (
     accountId,
     operationLabel: "Governance capabilities",
   });
-  const path = "/v1/gov/capabilities";
-  const privateKey = hexToBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-  );
-  let headers;
-  try {
-    ({ headers } = await buildSignedToriiRequest({
-      accountId,
-      networkId: NetworkId.parse(input.networkId),
-      method: "GET",
-      path,
-      baseUrl: normalizeBaseUrl(input.toriiUrl),
-      privateKey,
-      signingAlgorithm: signingMaterial.signingAlgorithm,
-    }));
-  } finally {
-    privateKey.fill(0);
-  }
-  const response = await nodeFetch(buildNexusEndpoint(input.toriiUrl, path), {
-    method: "GET",
-    headers,
-    redirect: "error",
+  return fetchSignedGovernanceCapabilities({
+    toriiUrl: input.toriiUrl,
+    accountId,
+    networkId: input.networkId,
+    networkPrefix: input.networkPrefix,
+    privateKey: hexToBuffer(signingMaterial.privateKeyHex, "privateKeyHex"),
+    signingAlgorithm: signingMaterial.signingAlgorithm,
+    createRequestError: (response) =>
+      createApiRequestError(response, "Governance capabilities"),
   });
-  if (!response.ok) {
-    throw await createApiRequestError(response, "Governance capabilities");
-  }
-  return parseGovernanceCapabilitiesV1(await response.json());
 };
 
 const fetchAccountAssetsList = async (
@@ -3515,182 +3644,25 @@ const assertIrohaConnectWalletContext = async (
   };
 };
 
-const withPrivateKeyBuffer = <T>(
-  privateKeyHex: string,
-  label: string,
-  operation: (privateKey: Buffer) => T,
-): T => {
-  const privateKey = hexToBuffer(privateKeyHex, label);
-  try {
-    return operation(privateKey);
-  } finally {
-    privateKey.fill(0);
-  }
-};
-
-const assertApprovedIrohaConnectSigningContext = async (
-  approvedContext: IrohaConnectWalletContext,
-): Promise<IrohaConnectWalletContext> =>
-  requireSameIrohaConnectWalletContext(
-    approvedContext,
-    await assertIrohaConnectWalletContext(approvedContext),
-  );
-
-const signExactIrohaConnectMessage = async (
-  context: IrohaConnectWalletContext,
-  message: Uint8Array,
-) => {
-  const approvedContext =
-    await assertApprovedIrohaConnectSigningContext(context);
-  if (message.length === 0) {
-    throw new Error("IrohaConnect signing message is empty.");
-  }
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: approvedContext.accountId,
-    operationLabel: "IrohaConnect signing",
-  });
-  const algorithmCode = getConnectSigningAlgorithmCode(
-    signingMaterial.signingAlgorithm,
-  );
-  if (algorithmCode !== 0) {
-    throw new Error(
-      "IrohaConnect current v1 wallet signatures require Ed25519.",
-    );
-  }
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (privateKey) => {
-      const signature = Buffer.from(
-        sign(Buffer.from(message), privateKey, {
-          algorithm: normalizeBridgeSigningAlgorithm(
-            signingMaterial.signingAlgorithm,
-          ),
-        }),
-      );
-      return {
-        algorithmCode,
-        algorithmLabel: signingAlgorithmLabel(signingMaterial.signingAlgorithm),
-        signatureHex: toHex(signature),
-        signatureBase64: signature.toString("base64"),
-      };
-    },
-  );
-};
-
-// The key that controls the account, for the Approve frame. Derived from the
-// vault secret after approval; only the public half leaves this boundary.
-const resolveIrohaConnectAccountPublicKey = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const { signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  if (signingMaterial.signingAlgorithm !== DEFAULT_SIGNING_ALGORITHM) {
-    throw new Error(
-      "IrohaConnect current v1 wallet signatures require Ed25519.",
-    );
-  }
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (privateKey) =>
-      toHex(
-        Buffer.from(
-          publicKeyFromPrivate(privateKey, {
-            algorithm: DEFAULT_SIGNING_ALGORITHM,
-          }),
-        ),
-      ),
-  );
-};
-
-// Public, unsigned committed-state read. The boundary calls this only with a
-// context `assertIrohaConnectWalletContext` has just verified, so the endpoint
-// is not inspected a second time here. The lookup bounds every attempt at the
-// transport and returns `null` for the endpoint's 404: the account has no
-// registered off-chain signing key.
-const fetchIrohaConnectAccountSigningKey = (
-  verifiedContext: IrohaConnectWalletContext,
-): Promise<RegisteredAccountSigningKey | null> =>
-  fetchRegisteredAccountSigningKey({
-    toriiUrl: normalizeBaseUrl(verifiedContext.toriiUrl),
-    accountId: normalizeCanonicalAccountIdLiteral(
-      verifiedContext.accountId,
-      "accountId",
-      verifiedContext.networkPrefix,
-    ),
-  });
-
-const resolveIrohaConnectOffchainSigningMaterial = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const approvedContext =
-    await assertApprovedIrohaConnectSigningContext(context);
-  const signingMaterial = await resolveSigningMaterial({
-    accountId: approvedContext.accountId,
-    operationLabel: "IrohaConnect signing",
-  });
-  return { approvedContext, signingMaterial };
-};
-
-// The off-chain signing key is derived from the vault-held account secret
-// inside this boundary; only its public half and signatures ever leave it.
-const resolveIrohaConnectWalletSigningPublicKey = async (
-  context: IrohaConnectWalletContext,
-) => {
-  const { signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (accountPrivateKey) =>
-      walletOffchainSigningPublicKeyHexV1({
-        accountPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-      }),
-  );
-};
-
-const signIrohaConnectRawRequest = async (
-  context: IrohaConnectWalletContext,
-  request: {
-    domainTag: string;
-    bytes: Uint8Array;
-    signingKey: RegisteredAccountSigningKey;
+// Every IrohaConnect key use runs in the main process, next to the vault: this
+// process sends the operation and receives a public key, a signature or a
+// stable refusal, never the account secret.
+const irohaConnectSigners = createIrohaConnectSigners({
+  assertContext: assertIrohaConnectWalletContext,
+  invokeKeyOperation: (request) =>
+    ipcRenderer.invoke(IROHA_CONNECT_KEY_OPERATION_CHANNEL, request),
+  cancelKeyOperation: (operationId) => {
+    void ipcRenderer
+      .invoke(IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL, { operationId })
+      .catch(() => undefined);
   },
-) => {
-  const { approvedContext, signingMaterial } =
-    await resolveIrohaConnectOffchainSigningMaterial(context);
-  return withPrivateKeyBuffer(
-    signingMaterial.privateKeyHex,
-    "privateKeyHex",
-    (accountPrivateKey) => {
-      // The envelope binds the approved session's NetworkId and account,
-      // never values observed after approval.
-      const signature = signConnectRawRequestV1({
-        accountPrivateKey,
-        signingAlgorithm: signingMaterial.signingAlgorithm,
-        networkId: approvedContext.networkId,
-        networkPrefix: approvedContext.networkPrefix,
-        accountId: approvedContext.accountId,
-        signingKey: request.signingKey,
-        domainTag: request.domainTag,
-        bytes: request.bytes,
-      });
-      return {
-        algorithmCode: getConnectSigningAlgorithmCode(
-          DEFAULT_SIGNING_ALGORITHM,
-        ),
-        algorithmLabel: signingAlgorithmLabel(DEFAULT_SIGNING_ALGORITHM),
-        signatureHex: toHex(signature),
-        signatureBase64: signature.toString("base64"),
-      };
-    },
-  );
-};
+  // Public, unsigned committed-state read, bounded at the transport; `null`
+  // when the account has no registered off-chain signing key.
+  fetchAccountSigningKey: fetchRegisteredAccountSigningKey,
+});
 
 const irohaConnectBoundary = new IrohaConnectBoundary({
-  assertContext: assertIrohaConnectWalletContext,
+  ...irohaConnectSigners,
   authorize: async (confirmation) =>
     (await ipcRenderer.invoke(
       IROHA_CONNECT_CONFIRMATION_CHANNEL,
@@ -3703,13 +3675,6 @@ const irohaConnectBoundary = new IrohaConnectBoundary({
   reviewTransaction: createOffThreadConnectTransactionReviewer(
     (channel, input) => ipcRenderer.invoke(channel, input),
   ),
-  sign: signExactIrohaConnectMessage,
-  accountPublicKey: resolveIrohaConnectAccountPublicKey,
-  // Raw requests are signed by the registered off-chain signing key over the
-  // off-chain envelope, never by the controller key over the bare bytes.
-  resolveAccountSigningKey: fetchIrohaConnectAccountSigningKey,
-  walletSigningPublicKey: resolveIrohaConnectWalletSigningPublicKey,
-  signRaw: signIrohaConnectRawRequest,
 });
 
 const api: IrohaBridge = {
@@ -4018,6 +3983,19 @@ const api: IrohaBridge = {
   fetchAccountAssets: fetchAccountAssetsList,
   fetchAccountTransactions: fetchAccountTransactionList,
   getGovernanceCapabilities: fetchGovernanceCapabilities,
+  ...civicReads,
+  async getPendingCivicAction(context) {
+    return civicActionReviews.getPending(context);
+  },
+  prepareCivicAction(input) {
+    return civicActionReviews.prepare(input);
+  },
+  confirmCivicAction(input) {
+    return civicActionReviews.confirm(input);
+  },
+  cancelCivicAction(input) {
+    civicActionReviews.cancel(input);
+  },
   async getExplorerMetrics(input) {
     const { networkId, networkPrefix, canonicalAuth } =
       await resolveAuthenticatedAccountRead(input);
@@ -4498,110 +4476,132 @@ const api: IrohaBridge = {
         "The current Kaigi signal-read API requires an Ed25519 wallet identity.",
       );
     }
-    const response = await getClient(toriiUrl, undefined, {
-      networkId,
-      networkPrefix,
-    }).listKaigiCallSignals(normalizedCallId, {
-      ...(afterTimestampMs === undefined
-        ? {}
-        : {
-            afterTimestampMs: normalizeTimestampMs(
-              afterTimestampMs,
-              "afterTimestampMs",
-            ),
-          }),
-      limit,
-      ...(cursor ? { cursor } : {}),
-      canonicalAuth: {
-        accountId: authority,
-        privateKey: hexToBuffer(signingMaterial.privateKeyHex, "privateKeyHex"),
-      },
-    });
-    const items = response.items
-      .map((item) => {
-        const chainSignal = parseKaigiChainSignalMetadata(item.metadata);
-        if (
-          item.call_id !== normalizedCallId ||
-          item.signal_kind !== "answer" ||
-          chainSignal.callId !== item.call_id ||
-          chainSignal.signalKind !== item.signal_kind
-        ) {
-          throw new Error(
-            "Kaigi signal wire fields must match the exact answer metadata.",
-          );
-        }
-        const wireHostAccountId = requireExactCanonicalKaigiAccountId(
-          item.host_account_id,
-          "kaigi signal.host_account_id",
+    const signalReadKey = hexToBuffer(
+      signingMaterial.privateKeyHex,
+      "privateKeyHex",
+    );
+    let response: Awaited<ReturnType<ToriiClient["listKaigiCallSignals"]>>;
+    try {
+      response = await getClient(toriiUrl, undefined, {
+        networkId,
+        networkPrefix,
+      }).listKaigiCallSignals(normalizedCallId, {
+        ...(afterTimestampMs === undefined
+          ? {}
+          : {
+              afterTimestampMs: normalizeTimestampMs(
+                afterTimestampMs,
+                "afterTimestampMs",
+              ),
+            }),
+        limit,
+        ...(cursor ? { cursor } : {}),
+        canonicalAuth: { accountId: authority, privateKey: signalReadKey },
+      });
+    } finally {
+      signalReadKey.fill(0);
+    }
+    // Torii filters by call and renders the transaction authority, ledger
+    // timestamp and entrypoint hash itself; everything else in an item comes
+    // from metadata an allowed participant chose. A bad participant signal is
+    // skipped, not allowed to hide later answers.
+    const items = collectKaigiAnswerSignals(response.items, (item) => {
+      if (item.call_id !== normalizedCallId) {
+        throw new KaigiSignalEndpointFault(
+          "Torii returned a Kaigi signal for another call.",
         );
-        const wireParticipantAccountId = requireExactCanonicalKaigiAccountId(
-          item.participant_account_id,
-          "kaigi signal.participant_account_id",
-        );
-        const wireCreatedAtMs = requireExactKaigiTimestampMs(
-          item.created_at_ms,
-          "kaigi signal.created_at_ms",
-        );
-        if (
-          wireHostAccountId !== authority ||
-          chainSignal.hostAccountId !== wireHostAccountId ||
-          chainSignal.participantAccountId !== wireParticipantAccountId ||
-          chainSignal.createdAtMs !== wireCreatedAtMs
-        ) {
-          throw new Error(
-            "Kaigi signal identity and timestamp fields must match its metadata.",
-          );
-        }
-        const decrypted = parseKaigiChainAnswerPayload(
-          decryptKaigiPayload(chainSignal.encryptedSignal, hostKaigiKeys),
-        );
-        if (
-          decrypted.callId !== chainSignal.callId ||
-          decrypted.roomId !== chainSignal.callId ||
-          decrypted.participantAccountId !== wireParticipantAccountId ||
-          decrypted.walletIdentity !== wireParticipantAccountId ||
-          decrypted.createdAtMs !== wireCreatedAtMs
-        ) {
-          throw new Error(
-            "Kaigi answer payload must match its authenticated signal metadata.",
-          );
-        }
-        const transactionAuthority = requireExactCanonicalKaigiAccountId(
+      }
+      let transactionAuthority: string;
+      let timestampMs: number;
+      let entrypointHash: string;
+      try {
+        transactionAuthority = requireExactCanonicalKaigiAccountId(
           item.authority,
           "kaigi signal.authority",
         );
-        if (transactionAuthority !== wireParticipantAccountId) {
-          throw new Error(
-            "Kaigi signal authority must match the participant account.",
-          );
-        }
-        const timestampMs = requireExactKaigiTimestampMs(
+        timestampMs = requireExactKaigiTimestampMs(
           item.timestamp_ms,
           "kaigi signal.timestamp_ms",
         );
-        if (wireCreatedAtMs > timestampMs) {
-          throw new Error(
-            "Kaigi signal creation time must not exceed its ledger timestamp.",
-          );
-        }
-        return {
-          entrypointHash: normalizeKaigiRosterRootHex(
-            item.entrypoint_hash,
-            "kaigi signal.entrypoint_hash",
-          ),
-          authority: transactionAuthority,
-          timestampMs,
-          callId: decrypted.callId,
-          participantAccountId: decrypted.participantAccountId,
-          participantId: decrypted.participantId,
-          participantName: decrypted.participantName,
-          walletIdentity: decrypted.walletIdentity,
-          roomId: decrypted.roomId,
-          createdAtMs: decrypted.createdAtMs,
-          answerDescription: decrypted.description,
-        } satisfies KaigiMeetingSignalRecord;
-      })
-      .sort((left, right) => left.createdAtMs - right.createdAtMs);
+        entrypointHash = normalizeKaigiRosterRootHex(
+          item.entrypoint_hash,
+          "kaigi signal.entrypoint_hash",
+        );
+      } catch (error) {
+        throw new KaigiSignalEndpointFault(
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+      const chainSignal = parseKaigiChainSignalMetadata(item.metadata);
+      if (
+        item.signal_kind !== "answer" ||
+        chainSignal.callId !== item.call_id ||
+        chainSignal.signalKind !== item.signal_kind
+      ) {
+        throw new Error(
+          "Kaigi signal wire fields must match the exact answer metadata.",
+        );
+      }
+      const wireHostAccountId = requireExactCanonicalKaigiAccountId(
+        item.host_account_id,
+        "kaigi signal.host_account_id",
+      );
+      const wireParticipantAccountId = requireExactCanonicalKaigiAccountId(
+        item.participant_account_id,
+        "kaigi signal.participant_account_id",
+      );
+      const wireCreatedAtMs = requireExactKaigiTimestampMs(
+        item.created_at_ms,
+        "kaigi signal.created_at_ms",
+      );
+      if (
+        wireHostAccountId !== authority ||
+        chainSignal.hostAccountId !== wireHostAccountId ||
+        chainSignal.participantAccountId !== wireParticipantAccountId ||
+        chainSignal.createdAtMs !== wireCreatedAtMs
+      ) {
+        throw new Error(
+          "Kaigi signal identity and timestamp fields must match its metadata.",
+        );
+      }
+      if (transactionAuthority !== wireParticipantAccountId) {
+        throw new Error(
+          "Kaigi signal authority must match the participant account.",
+        );
+      }
+      if (wireCreatedAtMs > timestampMs) {
+        throw new Error(
+          "Kaigi signal creation time must not exceed its ledger timestamp.",
+        );
+      }
+      const decrypted = parseKaigiChainAnswerPayload(
+        decryptKaigiPayload(chainSignal.encryptedSignal, hostKaigiKeys),
+      );
+      if (
+        decrypted.callId !== chainSignal.callId ||
+        decrypted.roomId !== chainSignal.callId ||
+        decrypted.participantAccountId !== wireParticipantAccountId ||
+        decrypted.walletIdentity !== wireParticipantAccountId ||
+        decrypted.createdAtMs !== wireCreatedAtMs
+      ) {
+        throw new Error(
+          "Kaigi answer payload must match its authenticated signal metadata.",
+        );
+      }
+      return {
+        entrypointHash,
+        authority: transactionAuthority,
+        timestampMs,
+        callId: decrypted.callId,
+        participantAccountId: decrypted.participantAccountId,
+        participantId: decrypted.participantId,
+        participantName: decrypted.participantName,
+        walletIdentity: decrypted.walletIdentity,
+        roomId: decrypted.roomId,
+        createdAtMs: decrypted.createdAtMs,
+        answerDescription: decrypted.description,
+      } satisfies KaigiMeetingSignalRecord;
+    });
     return {
       items,
       ...(response.next_cursor ? { nextCursor: response.next_cursor } : {}),
@@ -4670,36 +4670,20 @@ const api: IrohaBridge = {
     return fetchNexusLifecycle(config.toriiUrl);
   },
   async getNexusPublicLaneValidators({ toriiUrl, laneId }) {
-    const endpoint = buildNexusEndpoint(
-      toriiUrl,
-      `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/validators`,
-    );
-    const payload = await fetchJson(endpoint, "Public lane validators");
-    return normalizePublicLaneValidatorsPayload(payload);
+    return fetchPublicLaneValidators(toriiUrl, laneId);
   },
-  async getNexusPublicLaneStake({ toriiUrl, laneId, validator }) {
-    const endpoint = buildNexusEndpoint(
-      toriiUrl,
-      `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/stake`,
-      {
-        validator: validator
-          ? normalizeCanonicalAccountIdLiteral(validator, "validator")
-          : undefined,
-      },
-    );
-    const payload = await fetchJson(endpoint, "Public lane stake");
-    return normalizePublicLaneStakePayload(payload);
-  },
+  getNexusPublicLaneStake: fetchPublicLaneStake,
   async getNexusPublicLaneRewards({
     toriiUrl,
     laneId,
     account,
     assetHoldingId,
-    uptoEpoch,
   }) {
-    const normalizedAssetHoldingId = assetHoldingId
-      ? normalizeAssetHoldingId(assetHoldingId, "assetHoldingId")
-      : undefined;
+    const recipient = normalizeCanonicalAccountIdLiteral(account, "account");
+    const normalizedAssetHoldingId =
+      assetHoldingId === undefined
+        ? undefined
+        : normalizeAssetHoldingId(assetHoldingId, "assetHoldingId");
     if (
       normalizedAssetHoldingId !== undefined &&
       normalizedAssetHoldingId !== assetHoldingId
@@ -4709,17 +4693,18 @@ const api: IrohaBridge = {
     const endpoint = buildNexusEndpoint(
       toriiUrl,
       `/v1/nexus/public-lanes/${normalizeLaneId(laneId)}/rewards/pending`,
-      {
-        account: normalizeCanonicalAccountIdLiteral(account, "account"),
-        asset_id: normalizedAssetHoldingId,
-        upto_epoch:
-          uptoEpoch === undefined
-            ? undefined
-            : normalizePositiveEpoch(uptoEpoch, "uptoEpoch"),
-      },
+      { account: recipient, asset_id: normalizedAssetHoldingId },
     );
-    const payload = await fetchJson(endpoint, "Public lane rewards");
-    return normalizePublicLaneRewardsPayload(payload);
+    const payload = await fetchPublicLanePayload(
+      endpoint,
+      "Public lane rewards",
+    );
+    return normalizePublicLaneRewardsPayload(
+      payload,
+      laneId,
+      recipient,
+      normalizedAssetHoldingId,
+    );
   },
   listSubscriptionPlans: listSubscriptionPlansFromTorii,
   listSubscriptions: listSubscriptionsFromTorii,
@@ -4758,156 +4743,7 @@ const api: IrohaBridge = {
   leaveSoraCloudHfLease: leaveSoraCloudHfLeaseOnTorii,
   renewSoraCloudHfLease: renewSoraCloudHfLeaseOnTorii,
   getParameters: getParametersFromTorii,
-  bondPublicLaneStake({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    validator,
-    amount,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Stake bond");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        BondPublicLaneStake: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizeCanonicalAccountIdLiteral(
-            validator,
-            "validator",
-            networkPrefix,
-          ),
-          staker: normalizedStakeAccount,
-          amount: normalizeAmount(amount, "amount"),
-          metadata: {},
-        },
-      },
-    });
-  },
-  registerPublicLaneValidator({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    validatorAccountId,
-    stakeAccountId,
-    peerId,
-    selfStake,
-    metadata,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(
-      rendererFields,
-      "Validator registration",
-    );
-    const normalizedValidator = normalizeCanonicalAccountIdLiteral(
-      validatorAccountId,
-      "validatorAccountId",
-      networkPrefix,
-    );
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId || validatorAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedValidator,
-      instruction: {
-        RegisterPublicLaneValidator: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizedValidator,
-          stake_account: normalizedStakeAccount,
-          peer_id: normalizeNonEmptyString(peerId, "peerId"),
-          initial_stake: normalizeAmount(selfStake, "selfStake"),
-          metadata: isPlainRecord(metadata) ? metadata : {},
-        },
-      },
-    });
-  },
-  finalizePublicLaneUnbond({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    validator,
-    requestId,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Unbond finalization");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        FinalizePublicLaneUnbond: {
-          lane_id: normalizeLaneId(laneId),
-          validator: normalizeCanonicalAccountIdLiteral(
-            validator,
-            "validator",
-            networkPrefix,
-          ),
-          staker: normalizedStakeAccount,
-          request_id: normalizeRequestId(requestId),
-        },
-      },
-    });
-  },
-  claimPublicLaneRewards({
-    toriiUrl,
-    chainId,
-    networkId,
-    networkPrefix,
-    laneId,
-    stakeAccountId,
-    ...rendererFields
-  }) {
-    assertNoRendererWalletSigningFields(rendererFields, "Reward claim");
-    const normalizedStakeAccount = normalizeCanonicalAccountIdLiteral(
-      stakeAccountId,
-      "stakeAccountId",
-      networkPrefix,
-    );
-    return submitInstructionTransaction({
-      toriiUrl,
-      chainId,
-      networkId,
-      networkPrefix,
-      authorityAccountId: normalizedStakeAccount,
-      instruction: {
-        ClaimPublicLaneRewards: {
-          lane_id: normalizeLaneId(laneId),
-          account: normalizedStakeAccount,
-          upto_epoch: null,
-        },
-      },
-    });
-  },
+  ...stakingBridge,
 };
 
 contextBridge.exposeInMainWorld("iroha", api);

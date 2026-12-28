@@ -41,6 +41,10 @@ const paths: Record<AppIconName, string[]> = {
     "M12 12c0-4.5 2.5-7 7-7 0 4.5-2.5 7-7 7Z",
   ],
   governance: ["m3 9 9-5 9 5", "M5 10v7m4-7v7m6-7v7m4-7v7M3 20h18M2 9h20"],
+  courts: [
+    "M12 4v16M8 20h8M5 7h14",
+    "M5 7 2.5 14h5L5 7Zm14 0-2.5 7h5L19 7ZM2.5 14a2.5 2.5 0 0 0 5 0m9 0a2.5 2.5 0 0 0 5 0",
+  ],
   subscriptions: [
     "M6 3v3m12-3v3M4 8h16M5 5h14a2 2 0 0 1 2 2v12H3V7a2 2 0 0 1 2-2Z",
     "M8 13h3m2 0h3m-8 4h3",

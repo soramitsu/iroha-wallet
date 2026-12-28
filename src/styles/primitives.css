@@ -992,6 +992,26 @@ button.card:active:not(:disabled),
   min-height: 0;
   padding: 20px 22px;
   overflow-y: auto;
+  background: color-mix(in srgb, var(--color-surface-raised) 72%, transparent);
+}
+
+/* Hint at more content without obscuring amounts or the last line of a review. */
+@supports (animation-timeline: scroll(self)) {
+  .ui-dialog-body {
+    animation: ui-dialog-more linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+@keyframes ui-dialog-more {
+  from,
+  90% {
+    box-shadow: inset 0 -16px 16px -16px var(--color-border);
+  }
+
+  to {
+    box-shadow: none;
+  }
 }
 
 .ui-dialog-actions {

@@ -63,6 +63,11 @@ import {
   isIrohaConnectConfirmation,
 } from "./irohaConnectBoundary";
 import {
+  IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL,
+  IROHA_CONNECT_KEY_OPERATION_CHANNEL,
+  IrohaConnectKeyOperations,
+} from "./irohaConnectKeyOperations";
+import {
   SORACLOUD_LEASE_JOIN_CONFIRMATION_CHANNEL,
   isSoraCloudLeaseJoinConfirmation,
 } from "./soraCloudLeaseJoinBoundary";
@@ -279,7 +284,17 @@ const createWindow = () => {
   window.webContents.on("did-finish-load", () => {
     void flushPendingKaigiHashRoute(window);
   });
+  // IrohaConnect approvals and key operations belong to this exact page.
+  const revokeIrohaConnectKeyUse = () => irohaConnectKeyOperations.revokeAll();
+  window.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      revokeIrohaConnectKeyUse();
+    }
+  });
+  window.webContents.on("render-process-gone", revokeIrohaConnectKeyUse);
+  window.webContents.on("destroyed", revokeIrohaConnectKeyUse);
   window.on("closed", () => {
+    revokeIrohaConnectKeyUse();
     if (mainWindow === window) {
       mainWindow = null;
     }
@@ -295,6 +310,14 @@ const vpnRuntime = new VpnRuntime({
   helperVersion: `embedded-${app.getVersion()}`,
 });
 const secureVault = new SecureVault(app.getPath("userData"));
+// IrohaConnect keys are used here, next to the vault: only public keys,
+// signatures and stable refusals go back to the preload.
+const irohaConnectKeyOperations = new IrohaConnectKeyOperations({
+  readAccountSecret: (accountId) =>
+    secureVault.getAccountSecretMaterial(accountId),
+  reportFailure: (error) =>
+    console.error("[iroha-connect] key operation failed", error),
+});
 
 // IrohaConnect transaction reviews (up to a ~10 s settlement inspection) run
 // in this worker thread, never on the renderer's preload thread. The worker
@@ -491,6 +514,16 @@ const registerIrohaConnectTransactionReviewHandler = () => {
   );
 };
 
+const registerIrohaConnectKeyOperationHandlers = () => {
+  handleTrustedIpc(IROHA_CONNECT_KEY_OPERATION_CHANNEL, (_event, input) =>
+    irohaConnectKeyOperations.run(input),
+  );
+  handleTrustedIpc(
+    IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL,
+    (_event, input) => irohaConnectKeyOperations.cancel(input),
+  );
+};
+
 const registerIrohaConnectConfirmationHandler = () => {
   ipcMain.handle(
     IROHA_CONNECT_CONFIRMATION_CHANNEL,
@@ -500,6 +533,9 @@ const registerIrohaConnectConfirmationHandler = () => {
       if (!owner || !isIrohaConnectConfirmation(input)) {
         return false;
       }
+      // A dialog answered after the window navigated, crashed or closed
+      // records no approval.
+      const approvalEpoch = irohaConnectKeyOperations.approvalEpoch;
       const requestKind =
         input.kind === "session"
           ? "Connect this app to your wallet?"
@@ -531,7 +567,9 @@ const registerIrohaConnectConfirmationHandler = () => {
         detail.push(
           `Domain: ${confirmationText(input.domainTag)}`,
           `Bytes: ${Number.isSafeInteger(input.byteLength) ? input.byteLength : 0}`,
-          `Preview: ${confirmationText(input.payloadPreviewHex, 192)}`,
+          input.byteLength === 0
+            ? "Preview: (empty payload: only the domain tag is signed)"
+            : `Preview: ${confirmationText(input.payloadPreviewHex, 192)}`,
         );
       }
       const result = await dialog.showMessageBox(owner, {
@@ -544,7 +582,12 @@ const registerIrohaConnectConfirmationHandler = () => {
         cancelId: 0,
         noLink: true,
       });
-      return result.response === 1;
+      const approved = result.response === 1;
+      // The key uses this approval covers are consumed in main.
+      if (approved) {
+        irohaConnectKeyOperations.recordApproval(input, approvalEpoch);
+      }
+      return approved;
     },
   );
 };
@@ -638,6 +681,7 @@ app.whenReady().then(async () => {
   registerVaultHandlers();
   registerIrohaConnectDeepLinkHandler();
   registerIrohaConnectTransactionReviewHandler();
+  registerIrohaConnectKeyOperationHandlers();
   registerIrohaConnectConfirmationHandler();
   registerSoraCloudLeaseJoinConfirmationHandler();
   registerMediaPermissionHandlers(session.defaultSession, {

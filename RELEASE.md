@@ -59,7 +59,8 @@ npm run verify:live:taira
 ```
 
 This gate verifies the current OpenAPI inventory, exact NetworkId-bound
-governance capabilities, explorer metrics, VPN profile, and typed public SCCP
+governance capabilities, signed citizenship, referenda, Parliament attempts,
+escrows and court reads, explorer metrics, VPN profile, and typed public SCCP
 capabilities/registry/recent messages. Offline evidence needs exact caller-owned
 selectors; all five current authenticated reads are covered by the local HTTPS
 Electron smoke fixture instead of probing arbitrary private records here.

@@ -12,7 +12,18 @@ const TIMEOUT_MS = 30_000;
 // A cold public TAIRA OpenAPI download is over 4 MiB.
 const OPENAPI_TIMEOUT_MS = 120_000;
 
+export const CIVIC_OPERATIONS = [
+  "GET /v1/gov/capabilities",
+  "GET /v1/gov/citizenship/release",
+  "GET /v1/gov/referenda",
+  "GET /v1/gov/parliament/attempts",
+  "GET /v1/gov/escrows",
+  "GET /v1/gov/escrows/{escrow_id}",
+  "GET /v1/gov/court/disputes",
+];
+
 export const REQUIRED_OPERATIONS = [
+  ...CIVIC_OPERATIONS,
   "GET /v1/sccp/capabilities",
   "GET /v1/sccp/registry",
   "GET /v1/sccp/messages/recent",

@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
+import { isolateNativeGitTransport } from "./scripts/iroha-native-git.mjs";
 import {
   buildIrohaSdkAliases,
   resolveCurrentIrohaSdkRoot,
@@ -12,6 +13,7 @@ import {
   resolveCurrentIrohaConnectWidgetRoot,
 } from "./scripts/iroha-connect-widget-current.mjs";
 
+isolateNativeGitTransport();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const irohaSdkRoot = resolveCurrentIrohaSdkRoot({ projectRoot: __dirname });
@@ -40,6 +42,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // Nested checkouts have their own sources and sibling SDK contracts.
+    exclude: [...configDefaults.exclude, ".claude/worktrees/**"],
     // Keep normal and coverage runs on the same native-SDK worker model.
     pool: "threads",
     // The SDK allows 60s to verify a dirty source tree on the first native call.

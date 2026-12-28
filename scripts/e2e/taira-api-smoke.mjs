@@ -1,15 +1,34 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
-import { DEFAULT_TORII_URL, normalizeToriiUrl } from "./testnet-preflight.mjs";
+import {
+  CIVIC_OPERATIONS,
+  DEFAULT_TORII_URL,
+  normalizeToriiUrl,
+} from "./testnet-preflight.mjs";
 import { configureCurrentWalletNative } from "../current-wallet-native.mjs";
+import {
+  assertReferendaActive,
+  readCivicSurfaces,
+  readRefusal,
+} from "./civic-reads.mjs";
 
+const args = process.argv.slice(2);
+const requireReferenda = args.length === 1 && args[0] === "--referenda";
+const civicOnly =
+  requireReferenda || (args.length === 1 && args[0] === "--civic");
+if (args.length && !civicOnly) {
+  throw new Error(
+    "Usage: node scripts/e2e/taira-api-smoke.mjs [--civic|--referenda]",
+  );
+}
 configureCurrentWalletNative();
 const {
   AccountAddress,
   LocalSigningContext,
   NetworkId,
   ToriiClient,
+  ToriiHttpError,
   discoverNetworkIdentity,
 } = await import("@iroha/iroha-js");
 const { buildCanonicalRequestHeaders } = await import(
@@ -21,13 +40,10 @@ const GOVERNANCE_ABI_VERSION = 1;
 const DATA_MODEL_VERSION = 5;
 
 const REQUIRED_OPERATIONS = [
-  "GET /v1/gov/capabilities",
+  ...CIVIC_OPERATIONS,
   "GET /v1/sccp/capabilities",
   "GET /v1/sccp/registry",
   "GET /v1/sccp/messages/recent",
-  "POST /v1/gov/citizens/draft",
-  "POST /v1/gov/parliament/attempts/draft",
-  "POST /v1/gov/parliament/transitions/draft",
   "GET /v1/kaigi/calls/{call_id}",
   "GET /v1/kaigi/calls/{call_id}/signals",
   "GET /v1/soracloud/hf/lease/status",
@@ -98,9 +114,10 @@ const fetchJson = async (path, init = {}) => {
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
-    const detail = (await response.text().catch(() => "")).slice(0, 320);
-    throw new Error(
-      `GET ${path} failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
+    throw readRefusal(
+      path,
+      response.status,
+      await response.text().catch(() => ""),
     );
   }
   const contentType = response.headers.get("content-type") ?? "";
@@ -152,7 +169,8 @@ const [openApi, governance] = await Promise.all([
 ]);
 
 const operations = operationsFromOpenApi(openApi);
-const missingOperations = REQUIRED_OPERATIONS.filter(
+const required = civicOnly ? CIVIC_OPERATIONS : REQUIRED_OPERATIONS;
+const missingOperations = required.filter(
   (operation) =>
     !operations.has(normalizeOperation(...operation.split(" ", 2))),
 );
@@ -210,38 +228,71 @@ const client = new ToriiClient(toriiUrl, {
     privateKey: operatorPrivateKey,
   },
 });
-// SCCP is explicitly public: the typed SDK omits configured credentials.
-const sccpSignal = AbortSignal.timeout(15_000);
-const sccpCapabilities = await client.getSccpCapabilitiesV1({
-  signal: sccpSignal,
-});
-assert.equal(
-  sccpCapabilities.network_id,
-  Buffer.from(expectedNetworkId.toBytes()).toString("hex").toUpperCase(),
-);
-const [sccpRegistry, sccpMessages] = await Promise.all([
-  client.getSccpRegistryV1({ signal: sccpSignal }),
-  client.listSccpRecentMessagesV1({ limit: 10, signal: sccpSignal }),
-]);
-// Offline originals require exact caller-owned selectors. The local HTTPS
-// Electron smoke exercises all five; this gate never probes arbitrary records.
-const [vpnProfile, explorerMetrics] = await Promise.all([
-  client.getVpnProfile(),
-  client.getExplorerMetrics(),
-]);
-
-assert.ok(vpnProfile, "The current VPN profile must be available.");
-assert.ok(
-  explorerMetrics,
-  "Canonical-authenticated explorer metrics must be available.",
+// Signed governance reads answer for the operator account and change nothing.
+const { release, referenda, docket } = await readCivicSurfaces(
+  client,
+  {
+    canonicalAuth: {
+      accountId: operatorAccountId,
+      privateKey: operatorPrivateKey,
+    },
+    signal: AbortSignal.timeout(15_000),
+  },
+  ToriiHttpError,
 );
 
-console.log(
-  [
-    `Current TAIRA API verified at ${toriiUrl}.`,
-    `NetworkId: ${expectedNetworkId.literal}.`,
-    `Governance: ABI ${GOVERNANCE_ABI_VERSION}, data model ${DATA_MODEL_VERSION}.`,
-    `VPN profile: ${vpnProfile.available ? "available" : "disabled"}.`,
-    `SCCP: ${sccpRegistry.length} route(s), ${sccpMessages.messages.length} recent message(s).`,
-  ].join("\n"),
-);
+const civicSummary = [
+  `NetworkId: ${expectedNetworkId.literal}.`,
+  `Governance: ABI ${GOVERNANCE_ABI_VERSION}, data model ${DATA_MODEL_VERSION}.`,
+  `Citizen: ${release.is_citizen ? "yes" : "no"}. New questions: ${referenda.creation.refusal ?? "available"}. Court docket: ${docket ? "readable" : "not a court member"}.`,
+];
+if (requireReferenda) {
+  assertReferendaActive(governance, referenda.creation);
+  civicSummary.push(
+    `Citizen referenda are active. The voting asset is ${governance.voting_asset_id} and the ballot escrow is ${governance.bond_escrow_account}.`,
+  );
+}
+
+if (civicOnly) {
+  console.log(
+    [
+      `Current TAIRA API verified for Parliament and Courts at ${toriiUrl}.`,
+      ...civicSummary,
+    ].join("\n"),
+  );
+} else {
+  // SCCP is explicitly public: the typed SDK omits configured credentials.
+  const sccpSignal = AbortSignal.timeout(15_000);
+  const sccpCapabilities = await client.getSccpCapabilitiesV1({
+    signal: sccpSignal,
+  });
+  assert.equal(
+    sccpCapabilities.network_id,
+    Buffer.from(expectedNetworkId.toBytes()).toString("hex").toUpperCase(),
+  );
+  const [sccpRegistry, sccpMessages] = await Promise.all([
+    client.getSccpRegistryV1({ signal: sccpSignal }),
+    client.listSccpRecentMessagesV1({ limit: 10, signal: sccpSignal }),
+  ]);
+  // Offline originals require exact caller-owned selectors. The local HTTPS
+  // Electron smoke exercises all five; this gate never probes arbitrary records.
+  const [vpnProfile, explorerMetrics] = await Promise.all([
+    client.getVpnProfile(),
+    client.getExplorerMetrics(),
+  ]);
+
+  assert.ok(vpnProfile, "The current VPN profile must be available.");
+  assert.ok(
+    explorerMetrics,
+    "Explorer metrics are unavailable. The full gate requires CanReadAllLedgerData. Use verify:live:taira:civic for a registered wallet.",
+  );
+
+  console.log(
+    [
+      `Current TAIRA API verified at ${toriiUrl}.`,
+      ...civicSummary,
+      `VPN profile: ${vpnProfile.available ? "available" : "disabled"}.`,
+      `SCCP: ${sccpRegistry.length} route(s), ${sccpMessages.messages.length} recent message(s).`,
+    ].join("\n"),
+  );
+}

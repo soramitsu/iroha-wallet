@@ -11,6 +11,8 @@ import {
   prepareAssetTransfer,
   confirmAssetTransfer,
   cancelAssetTransfer,
+  cancelCivicAction,
+  cancelStaking,
   copyTextToClipboard,
   getNexusLifecycle,
   listVpnReceipts,
@@ -210,11 +212,23 @@ describe("Iroha service forwarding", () => {
     expect(replacement.listVpnReceipts).toHaveBeenCalledExactlyOnceWith(input);
   });
 
-  it("defaults transfer review cancellation to an empty selector", () => {
-    const api = { cancelAssetTransfer: vi.fn() };
+  it("defaults review cancellation to an empty selector and keeps staking argument-free", () => {
+    const api = {
+      cancelAssetTransfer: vi.fn(),
+      cancelCivicAction: vi.fn(),
+      cancelStaking: vi.fn(),
+    };
     vi.stubGlobal("iroha", api);
     cancelAssetTransfer();
+    cancelCivicAction();
+    cancelCivicAction({ reviewToken: "review" });
+    cancelStaking();
     expect(api.cancelAssetTransfer).toHaveBeenCalledExactlyOnceWith({});
+    expect(api.cancelCivicAction.mock.calls).toEqual([
+      [{}],
+      [{ reviewToken: "review" }],
+    ]);
+    expect(api.cancelStaking).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("wraps endpoint URLs and clipboard text in the preload request objects", async () => {

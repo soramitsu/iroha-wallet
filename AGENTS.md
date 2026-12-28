@@ -1,6 +1,6 @@
 # AGENT NOTES — iroha-demo-javascript
 
-Last updated: 2026-12-23
+Last updated: 2026-12-25
 
 ## Contract policy
 
@@ -44,6 +44,17 @@ active development.
   inventory must not block every write.
 - Electron main independently cross-checks both public sources before pinning the endpoint. The official TAIRA profile follows verified resets. Other identity changes require native Settings approval. Only the exact official TAIRA and Minamoto origin/profile pairs can authorize writes.
 - Connect pairing binds the relay, network, app key and nonce. Use the SDK’s transaction review and sign its payload hash after approval. Raw requests require the registered off-chain signing key.
+- Every Connect key use runs in main (`electron/irohaConnectKeyOperations.ts`),
+  next to the vault; preload receives public keys, signatures and stable
+  refusals, never the account secret. Approve in the native dialog records
+  single-use approvals bound to the session, account and exact content: the
+  pairing digest, the reviewed payload hash, or the raw payload's hash with its
+  domain tag and registered key. Main consumes one approval before it reads the
+  vault. Approvals expire after three minutes and are revoked when the wallet
+  page navigates, crashes or closes.
+- Signers receive a guard for their pairing or request. They check it after
+  every await and before the key use, and a closed session cancels the
+  operation in main.
 - Every `SignRequestTx` review runs the SDK's `reviewTransactionPayload` in a
   main-process worker thread, never on the renderer or preload thread. The
   worker receives a copy of the payload bytes plus the session's account and
@@ -82,8 +93,25 @@ active development.
 - Staking: Nexus lifecycle v1 and exact public-lane schemas. New unbond
   scheduling is disabled while no public policy contract exists; do not use
   `/v1/configuration`.
-- Governance: authenticated `/v1/gov/capabilities` and the current
-  attempt-and-transition contract. Proposal-era compatibility flows are absent.
+- Parliament (`/governance`): citizenship, citizen referenda and the caller's own
+  Parliament seats. Signed account reads (`/v1/gov/citizenship/release`,
+  `/v1/gov/referenda`, `/v1/gov/parliament/attempts`) say what this account may
+  do now; never re-derive eligibility, minimums or legal actions in the wallet.
+  Instructions come from the SDK builders in `electron/civicActions.ts`, one per
+  transaction, and go through `CivicActionReviewBoundary`.
+  A ballot has one choice for good: casting another side is slashed by the
+  ledger, so the UI offers only "strengthen" once a ballot exists.
+- A civic or court read refused with 403 `canonical_account_not_registered`
+  comes from an account the ledger does not hold yet: both pages show it the way
+  to its first funds. `electron/ledgerAccount.ts` alone recognizes it, by status
+  and code; never match on message text or on `query_validation_failed`.
+- Binding jury ballots are shown but not offered: Iroha keeps them off behind the
+  owner's ballot qualification gate. Do not work around it.
+- Courts (`/courts`): marketplace escrows, their disputes and the on-chain
+  ruling. Only a holder of `CanResolveEscrowDispute` gets the docket (Torii
+  answers 403 `court_permission_required`, which the bridge turns into null). A
+  ruling divides exactly the escrowed amount. Evidence files never leave the
+  device; only their Iroha hash is signed.
 - IrohaConnect execution-request corridor: relay frames above the 512 KiB
   ceiling are read only inside an approved session with a free request slot,
   only as app-to-wallet ciphertext, and are admitted only when the SDK reviews
@@ -95,6 +123,9 @@ active development.
   bounded signal polling. Rooms use the `public` policy so a guest can sign its
   own join from the invite; `authenticated` rooms need a host invitation naming
   each guest account first. The ledger ends a call 24 hours after creation. No private proof or unauthenticated event fallback.
+  Torii copies signal metadata from any participant's transaction, so an item
+  the host cannot validate, open or apply is skipped and never retried; only a
+  fault in Torii's own fields fails the page (`electron/kaigiSignalCollection.ts`).
 - Subscriptions: current typed plan/list/detail and authenticated mutations.
   Every action draft spends one NFT revision key and runs a one-shot owner guard;
   `electron/subscriptionMutationDraft.ts` checks the complete ordered list.
@@ -121,10 +152,20 @@ active development.
   writes, and finality.
 - `electron/endpointInspector.ts`: endpoint evidence and operation inventory.
 - `electron/preload-utils.ts`: strict current response decoders.
+- `electron/irohaConnectSigners.ts` (preload side) and
+  `electron/irohaConnectKeyOperations.ts` (main): Connect key operations.
 - `electron/connectTransactionReviewClient.ts` (preload side),
   `electron/connectTransactionReviewRunner.ts` (main) and
   `electron/connectTransactionReviewWorker.ts` (worker entry, built to
   `dist/main/connectTransactionReviewWorker.mjs`): off-thread Connect review.
+- `electron/civicActions.ts`: every citizenship, vote, seat and court instruction,
+  built from one exact-field action, and its review boundary.
+- `electron/civicReads.ts`: the six signed Parliament and court reads. Its spec
+  runs them over loopback HTTP with Torii's own recorded answers.
+- `electron/transactionReview.ts`: the quote, review, sign and finality steps that
+  transfers and civic actions share.
+- `src/stores/civicAction.ts` and `src/components/civic/CivicActionDialog.vue`:
+  the single prepare, review, confirm and recover flow behind both pages.
 - `src/services/iroha.ts`: renderer-facing typed bridge.
 - `src/types/iroha.d.ts`: exposed current bridge schemas.
 - `src/stores/session.ts`: persisted non-secret wallet/network state.

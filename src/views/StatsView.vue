@@ -79,70 +79,10 @@
           class="stats-detail-section"
           aria-labelledby="stats-flow-heading"
         >
-          <header class="stats-detail-heading">
-            <div>
-              <p class="section-label">{{ t("Flow") }}</p>
-              <h2 id="stats-flow-heading">{{ t("Velocity and issuance") }}</h2>
-            </div>
-            <StatusBadge>{{ t("1h / 24h / 7d windows") }}</StatusBadge>
-          </header>
-
-          <div class="stats-flow-grid">
-            <section aria-labelledby="stats-velocity-heading">
-              <h3 id="stats-velocity-heading">{{ t("Velocity") }}</h3>
-              <MetricList
-                v-if="velocityMetrics.length"
-                :items="velocityMetrics"
-                compact
-              />
-              <EmptyState v-else :description="t('Unavailable')" />
-            </section>
-
-            <section aria-labelledby="stats-issuance-heading">
-              <h3 id="stats-issuance-heading">{{ t("Issuance") }}</h3>
-              <MetricList
-                v-if="issuanceMetrics.length"
-                :items="issuanceMetrics"
-                compact
-              />
-              <EmptyState v-else :description="t('Unavailable')" />
-            </section>
-          </div>
-
-          <section
-            v-if="issuanceSeriesBars.length"
-            class="stats-series"
-            aria-labelledby="stats-series-heading"
-          >
-            <div class="stats-subsection-heading">
-              <h3 id="stats-series-heading">
-                {{ t("30 day issuance pulse") }}
-              </h3>
-            </div>
-            <div
-              class="stats-series-chart"
-              role="img"
-              :aria-label="issuanceSeriesLabel"
-            >
-              <span class="stats-series-zero" aria-hidden="true"></span>
-              <span
-                v-for="bar in issuanceSeriesBars"
-                :key="bar.key"
-                class="stats-series-day"
-                :class="bar.tone"
-                :title="bar.title"
-              >
-                <span
-                  class="stats-series-bar mint"
-                  :style="{ height: `${bar.positiveHeight}%` }"
-                ></span>
-                <span
-                  class="stats-series-bar burn"
-                  :style="{ height: `${bar.negativeHeight}%` }"
-                ></span>
-              </span>
-            </div>
-          </section>
+          <FlowExplorer
+            :data="stats?.econometrics ?? null"
+            :asset="assetSymbol"
+          />
         </section>
       </TechnicalDisclosure>
 
@@ -170,30 +110,44 @@
               <MetricList :items="distributionMetrics" compact />
 
               <div v-if="lorenzCurve.hasData" class="stats-lorenz">
-                <div class="stats-subsection-heading">
-                  <h3>{{ t("Lorenz curve") }}</h3>
-                  <span>{{ top10ShareLabel }}</span>
-                </div>
-                <svg
-                  class="stats-lorenz-chart"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                  role="img"
-                  :aria-label="lorenzCurveLabel"
+                <h3>{{ t("Lorenz curve") }}</h3>
+                <ChartCursor
+                  v-model="lorenzIndex"
+                  :count="lorenzPoints.length"
+                  :label="
+                    t('Lorenz curve for observed XOR holder distribution.')
+                  "
+                  :description="lorenzDescription"
                 >
-                  <polyline
-                    class="stats-lorenz-equality"
-                    points="0,100 100,0"
-                  />
-                  <polyline
-                    class="stats-lorenz-line"
-                    :points="lorenzCurve.points"
-                  />
-                </svg>
+                  <svg
+                    class="stats-lorenz-chart"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <polyline
+                      class="stats-lorenz-equality"
+                      points="0,100 100,0"
+                    />
+                    <polyline
+                      class="stats-lorenz-line"
+                      :points="lorenzCurve.points"
+                    />
+                  </svg>
+                  <span
+                    class="stats-lorenz-point"
+                    :style="{
+                      left: selectedPoint.population * 100 + '%',
+                      bottom: selectedPoint.share * 100 + '%',
+                    }"
+                    aria-hidden="true"
+                  ></span>
+                </ChartCursor>
                 <div class="stats-lorenz-legend">
                   <span>{{ t("Even distribution") }}</span>
                   <span>{{ t("Observed supply") }}</span>
                 </div>
+                <p class="stats-lorenz-detail">{{ lorenzDescription }}</p>
               </div>
             </section>
 
@@ -224,6 +178,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import ChartCursor from "@/components/stats/ChartCursor.vue";
+import FlowExplorer from "@/components/stats/FlowExplorer.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
 import {
   AppButton,
@@ -241,11 +197,7 @@ import type { UiTone } from "@/types/ui";
 import { getPublicAccountId } from "@/utils/accountId";
 import { deriveAssetSymbol, formatAssetDefinitionLabel } from "@/utils/assetId";
 import { toUserFacingErrorMessage } from "@/utils/errorMessage";
-import {
-  buildDivergingSeriesBars,
-  buildLorenzCurve,
-  ratioPercent,
-} from "@/utils/networkStatsVisuals";
+import { buildLorenzCurve, ratioPercent } from "@/utils/networkStatsVisuals";
 
 const session = useSessionStore();
 const { d, n, t } = useAppI18n();
@@ -274,6 +226,7 @@ const numberOrDash = (value: number | null | undefined, digits = 0) => {
 };
 
 const formatCompactAmount = (value: string | null | undefined) => {
+  if (value == null) return t("—");
   const numericValue = Number(value);
   if (!Number.isFinite(numericValue)) {
     return value?.trim() || t("—");
@@ -479,50 +432,36 @@ const validatorPostureMetrics = computed(() => {
   ];
 });
 
-const velocityMetrics = computed(() =>
-  (stats.value?.econometrics?.velocityWindows ?? []).map((window) => ({
-    label: window.key.toUpperCase(),
-    value: formatCompactAmount(window.amount),
-    detail: t(
-      "{transfers} transfers · {senders} senders · {receivers} receivers",
-      {
-        transfers: numberOrDash(window.transfers),
-        senders: numberOrDash(window.uniqueSenders),
-        receivers: numberOrDash(window.uniqueReceivers),
-      },
+const lorenzPoints = computed(() =>
+  [...(stats.value?.supply?.distribution.lorenz ?? [])].sort(
+    (a, b) => a.population - b.population,
+  ),
+);
+const lorenzCurve = computed(() => buildLorenzCurve(lorenzPoints.value));
+// Resolve the closest observed population on refresh, retaining the selection.
+const population = ref(0.5);
+const lorenzIndex = computed({
+  get: () =>
+    lorenzPoints.value.reduce(
+      (closest, point, index, points) =>
+        Math.abs(point.population - population.value) <
+        Math.abs(points[closest].population - population.value)
+          ? index
+          : closest,
+      0,
     ),
-  })),
-);
-
-const issuanceMetrics = computed(() =>
-  (stats.value?.econometrics?.issuanceWindows ?? []).map((window) => ({
-    label: window.key.toUpperCase(),
-    value: formatCompactAmount(window.net),
-    detail: t("Minted {minted} · burned {burned}", {
-      minted: formatCompactAmount(window.minted),
-      burned: formatCompactAmount(window.burned),
-    }),
-  })),
-);
-
-const issuanceSeriesBars = computed(() => {
-  const points = stats.value?.econometrics?.issuanceSeries ?? [];
-  return buildDivergingSeriesBars(points).map((bar) => ({
-    ...bar,
-    title: `${d(bar.bucketStartMs, { dateStyle: "medium" })} · ${bar.netValue}`,
-  }));
+  set: (value: number) => {
+    population.value = lorenzPoints.value[value].population;
+  },
 });
-
-const issuanceSeriesLabel = computed(() =>
-  t("Daily net issuance chart for the visible econometrics window."),
-);
-
-const lorenzCurve = computed(() =>
-  buildLorenzCurve(stats.value?.supply?.distribution.lorenz ?? []),
-);
-
-const lorenzCurveLabel = computed(() =>
-  t("Lorenz curve for observed XOR holder distribution."),
+const selectedPoint = computed(() => lorenzPoints.value[lorenzIndex.value]);
+const shareLabel = (value: number) =>
+  n(value, { style: "percent", maximumSignificantDigits: 5 });
+const lorenzDescription = computed(() =>
+  t("The bottom {population} of holders own {share} of the supply.", {
+    population: shareLabel(selectedPoint.value.population),
+    share: shareLabel(selectedPoint.value.share),
+  }),
 );
 
 const distributionMetrics = computed(() => {
@@ -583,6 +522,7 @@ const topHolderRows = computed(() => {
 });
 
 const refresh = async () => {
+  const generation = ++requestGeneration.value;
   const toriiUrl = session.connection.toriiUrl;
   const accountId =
     getPublicAccountId(
@@ -596,8 +536,6 @@ const refresh = async () => {
     return;
   }
 
-  const generation = requestGeneration.value + 1;
-  requestGeneration.value = generation;
   loading.value = true;
   loadError.value = "";
 
@@ -645,6 +583,7 @@ watch(
     session.activeAccountId,
   ],
   () => {
+    stats.value = null;
     refresh();
   },
   { immediate: true },
@@ -736,8 +675,7 @@ watch(
   gap: var(--space-5);
 }
 
-.stats-detail-heading,
-.stats-subsection-heading {
+.stats-detail-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -745,8 +683,7 @@ watch(
 }
 
 .stats-detail-heading h2,
-.stats-detail-heading p,
-.stats-subsection-heading h3 {
+.stats-detail-heading p {
   margin: 0;
 }
 
@@ -756,7 +693,6 @@ watch(
 }
 
 .stats-context-grid,
-.stats-flow-grid,
 .stats-distribution-grid {
   display: grid;
   gap: var(--space-5);
@@ -766,26 +702,22 @@ watch(
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.stats-flow-grid,
 .stats-distribution-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .stats-context-grid > section,
-.stats-flow-grid > section,
 .stats-distribution-grid > section {
   min-width: 0;
 }
 
 .stats-context-grid h3,
-.stats-flow-grid h3,
 .stats-distribution-grid h3 {
   margin: 0 0 var(--space-3);
   color: var(--color-text-strong);
   font-size: 0.9rem;
 }
 
-.stats-series,
 .stats-lorenz {
   display: grid;
   gap: var(--space-3);
@@ -793,73 +725,26 @@ watch(
   border-top: 1px solid var(--color-border);
 }
 
-.stats-series-chart {
-  position: relative;
-  min-height: 132px;
-  padding: var(--space-3);
-  display: grid;
-  grid-template-columns: repeat(18, minmax(0, 1fr));
-  align-items: stretch;
-  gap: var(--space-2);
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-inset);
-  box-shadow: var(--shadow-inset);
-}
-
-.stats-series-zero {
+.stats-lorenz-point {
   position: absolute;
-  inset-inline: var(--space-3);
-  top: 50%;
-  height: 1px;
-  background: var(--color-border-strong);
+  width: 13px;
+  height: 13px;
+  transform: translate(-50%, 50%);
+  border-radius: 50%;
+  border: 2px solid var(--color-surface-raised);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
 }
 
-.stats-series-day {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-rows: 1fr 1fr;
-}
-
-.stats-series-bar {
-  width: 100%;
-  min-height: 0;
-  border-radius: var(--radius-round);
-}
-
-.stats-series-bar.mint {
-  align-self: end;
-  background: var(--color-success);
-}
-
-.stats-series-bar.burn {
-  align-self: start;
-  background: var(--color-danger);
-}
-
-.stats-series-day.flat::after {
-  content: "";
-  position: absolute;
-  inset-inline: var(--space-1);
-  top: 50%;
-  height: 2px;
-  background: var(--color-text-muted);
-}
-
-.stats-lorenz {
-  margin-top: var(--space-4);
-}
-
-.stats-subsection-heading span {
-  color: var(--color-text-muted);
-  font-weight: 700;
+.stats-lorenz-detail {
+  margin: 0;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .stats-lorenz-chart {
   width: 100%;
-  min-height: 190px;
+  height: clamp(160px, 24vh, 260px);
   overflow: visible;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
@@ -945,17 +830,9 @@ watch(
 }
 
 @media (max-width: 720px) {
-  .stats-flow-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .stats-detail-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .stats-series-chart {
-    gap: var(--space-1);
   }
 }
 

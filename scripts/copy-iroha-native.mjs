@@ -10,7 +10,9 @@ import {
 } from "./iroha-native-build-environment.mjs";
 import { resolveNativeProvenanceRequirement } from "./postinstallNativeCheck.mjs";
 import { resolveCurrentIrohaSdkRoot } from "./iroha-sdk-current.mjs";
+import { isolateNativeGitTransport } from "./iroha-native-git.mjs";
 
+isolateNativeGitTransport();
 const projectRoot = process.cwd();
 const sdkRoot = resolveCurrentIrohaSdkRoot({ projectRoot });
 const irohaRoot = resolve(sdkRoot, "../..");

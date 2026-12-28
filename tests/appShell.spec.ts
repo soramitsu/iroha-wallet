@@ -327,6 +327,7 @@ describe("App shell", () => {
       t("Kaigi"),
     ]);
     expect(labelsFor("grow")).toEqual([t("Staking"), t("Subscriptions")]);
+    expect(labelsFor("civic")).toEqual([t("Parliament"), t("Courts")]);
     expect(labelsFor("services")).toEqual([
       t("Stats"),
       t("SoraCloud"),
@@ -336,7 +337,7 @@ describe("App shell", () => {
       .get(".desktop-sidebar")
       .findAll(".nav-label")
       .map((node) => node.text());
-    for (const label of ["Governance", "Explore", "Offline", "SCCP Bridge"]) {
+    for (const label of ["Explore", "Offline", "SCCP Bridge"]) {
       expect(navLabels).not.toContain(t(label));
     }
     expect(
@@ -603,10 +604,10 @@ describe("App shell", () => {
   });
 
   it("highlights Settings and links back up from nested network pages", async () => {
-    route.path = "/governance";
+    route.path = "/sccp";
     route.meta = {
-      titleKey: "Governance",
-      subtitleKey: "Read-only Parliament workspace",
+      titleKey: "SCCP Bridge",
+      subtitleKey: "Governed SCCP routes and committed cross-chain messages",
       navParent: "/network",
     };
     const wrapper = mountApp({ withAccount: true });
@@ -618,12 +619,12 @@ describe("App shell", () => {
     const parentLink = wrapper.get('[data-testid="workspace-parent-link"]');
     expect(parentLink.attributes("data-to")).toBe("/network");
     expect(parentLink.text()).toBe(t("Network"));
-    expect(wrapper.get(".workspace-heading h1").text()).toBe(t("Governance"));
+    expect(wrapper.get(".workspace-heading h1").text()).toBe(t("SCCP Bridge"));
 
     route.path = "/network";
     route.meta = {
       titleKey: "Network",
-      subtitleKey: "Explorer, governance, bridge, and offline status",
+      subtitleKey: "Explorer, bridge, and offline status",
       navParent: "/settings",
     };
     await nextTick();

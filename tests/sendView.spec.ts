@@ -85,6 +85,7 @@ const featureNames: EndpointFeature[] = [
   "assetTransfers",
   "kaigiMeetings",
   "governanceWrites",
+  "courtWrites",
   "stakingWrites",
   "subscriptionWrites",
   "soraCloudLeases",
@@ -473,8 +474,18 @@ describe("SendView", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Maximum network fee");
     expect(wrapper.text()).toContain("Maximum total debit");
+    expect(wrapper.get('[data-testid="transfer-remaining"]').text()).toBe(
+      "40.8",
+    );
     const replacement = {
       ...preparedReview(),
+      feeLines: [
+        {
+          kind: "nexus",
+          assetDefinitionId: ASSET_DEFINITION_ID,
+          maximumAmount: "0.3",
+        },
+      ],
       reviewToken: "review-2",
       maximumDebits: [
         { assetDefinitionId: ASSET_DEFINITION_ID, maximumAmount: "1.3" },
@@ -488,6 +499,15 @@ describe("SendView", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Network fee updated");
     expect(wrapper.text()).toContain("1.3");
+    expect(wrapper.get('[data-testid="transfer-remaining"]').text()).toBe(
+      "40.7",
+    );
+    expect(wrapper.get(".total small").text()).toBe("+0.1");
+    expect(wrapper.findAll(".total td").map((cell) => cell.text())).toEqual([
+      "1.2",
+      "1.3+0.1",
+    ]);
+    expect(wrapper.get("td.changed").text()).toBe("0.3");
     expect(confirmAssetTransferMock).toHaveBeenCalledTimes(1);
     await wrapper.get('[data-testid="send-confirm-button"]').trigger("click");
     await flushPromises();
@@ -510,6 +530,9 @@ describe("SendView", () => {
     await wrapper.get('[data-testid="send-confirm-button"]').trigger("click");
     await flushPromises();
     expect(wrapper.text()).toContain("Check payment status");
+    expect(wrapper.find('[data-testid="transfer-remaining"]').exists()).toBe(
+      false,
+    );
     expect(wrapper.text()).toContain(
       "Checking again will not send another payment",
     );

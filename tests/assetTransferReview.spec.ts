@@ -131,6 +131,39 @@ const fixture = () => {
 };
 
 describe("asset transfer review boundary", () => {
+  it("preserves full-width quote integers and requires review for a one-unit gas change", async () => {
+    const { boundary, prepared, dependencies } = fixture();
+    const max = (1n << 64n) - 1n;
+    prepared.quote.observation = {
+      ledger_time_ms: max - 2n,
+      next_block_height: max - 1n,
+      route_dataspace_id: max,
+    };
+    prepared.quote.intent.value.gas_limit = max - 1n;
+    const review = await boundary.prepare(input);
+    expect(review.observation).toEqual({
+      ledgerTimeMs: max - 2n,
+      nextBlockHeight: max - 1n,
+      routeDataspaceId: max,
+    });
+    const fresh = structuredClone(prepared.quote);
+    fresh.intent.value.gas_limit = max;
+    dependencies.quote.mockResolvedValue(fresh);
+    const changed = await boundary.confirm({
+      reviewToken: review.reviewToken,
+      expectedContext: context,
+    });
+    expect(changed.kind).toBe("review_changed");
+    expect(dependencies.sign).not.toHaveBeenCalled();
+    if (changed.kind !== "review_changed") throw new Error("missing review");
+    await boundary.confirm({
+      reviewToken: changed.review.reviewToken,
+      expectedContext: context,
+    });
+    expect(dependencies.sign).toHaveBeenCalledTimes(1);
+    expect(dependencies.sign.mock.calls[0][1].intent.value.gas_limit).toBe(max);
+  });
+
   it("quotes before review and signs only the privately retained exact draft and intent", async () => {
     const { boundary, dependencies, prepared } = fixture();
     const review = await boundary.prepare(input);

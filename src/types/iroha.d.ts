@@ -1,3 +1,4 @@
+import type { StakingBridge } from "./staking";
 import type { ConnectTransactionReview } from "./connectTransactionReview";
 import type { OfflineBridge } from "./offline";
 import type { SccpBridge } from "./sccp";
@@ -13,6 +14,23 @@ import type {
   AssetTransferConfirmation,
   CancelAssetTransferInput,
 } from "./assetTransfer";
+import type {
+  CancelCivicActionInput,
+  CitizenshipRelease,
+  CivicActionConfirmation,
+  CivicReadContext,
+  ConfirmCivicActionInput,
+  CourtDocketPage,
+  DocketStatus,
+  EscrowRead,
+  EscrowsPage,
+  ParliamentAttemptsPage,
+  PendingCivicAction,
+  PrepareCivicActionInput,
+  PreparedCivicAction,
+  ReferendaPage,
+} from "./parliament";
+import type { TransactionReviewContext } from "./transactionReview";
 import type {
   EndpointInspection,
   EndpointNetworkContext,
@@ -436,7 +454,7 @@ export interface NexusLifecycleLaneView {
   governance: string | null;
   settlement: string | null;
   storage: "full_replica" | "commitment_only" | "split_replica";
-  proof_scheme: "merkle_sha256";
+  proof_scheme: "sorafs_por_blake3";
   manifest_policy: "strict" | "audit";
   confidential_compute: {
     mechanism: "encryption" | "secret_sharing";
@@ -467,15 +485,16 @@ export interface NexusLifecycleView {
   catalog_hash: string;
   incarnations: NexusLifecycleIncarnationView[];
   incarnation_root: string;
+  runtime_catalog_hash: string | null;
 }
 
-export interface PublicLaneValidatorStatusView {
-  type: string;
-  activates_at_epoch: number | null;
-  reason: string | null;
-  releases_at_ms: number | null;
-  slash_id: string | null;
-}
+export type PublicLaneValidatorStatusView =
+  | { type: "PendingActivation"; activates_at_height: number }
+  | { type: "Active" }
+  | { type: "AwaitingReadiness"; missed_target_epoch: number }
+  | { type: "Exiting"; releases_at_ms: number }
+  | { type: "Exited" }
+  | { type: "Slashed"; slash_id: string };
 
 export interface PublicLaneValidatorRecordView {
   lane_id: number;
@@ -485,9 +504,10 @@ export interface PublicLaneValidatorRecordView {
   total_stake: string;
   self_stake: string;
   status: PublicLaneValidatorStatusView;
-  activation_epoch: number | null;
   activation_height: number | null;
-  last_reward_epoch: number | null;
+  deactivation_height: number | null;
+  election_exit_height: number | null;
+  authority_source: "staking" | "manifest";
   metadata: Record<string, unknown>;
 }
 
@@ -497,10 +517,18 @@ export interface PublicLaneValidatorsResponseView {
   items: PublicLaneValidatorRecordView[];
 }
 
+export interface PublicLaneStakeLotView {
+  liability_start_height: number;
+  amount: string;
+}
+
 export interface PublicLaneUnbondingView {
   request_id: string;
   amount: string;
+  lots: PublicLaneStakeLotView[];
   release_at_ms: number;
+  slashable_through_height: number;
+  liability_release_height: number;
 }
 
 export interface PublicLaneStakeShareView {
@@ -508,6 +536,7 @@ export interface PublicLaneStakeShareView {
   validator: string;
   staker: string;
   bonded: string;
+  lots: PublicLaneStakeLotView[];
   metadata: Record<string, unknown>;
   pending_unbonds: PublicLaneUnbondingView[];
 }
@@ -522,8 +551,11 @@ export interface PublicLanePendingRewardView {
   lane_id: number;
   account: string;
   asset: string;
-  last_claimed_epoch: number;
-  pending_through_epoch: number;
+  beneficiary_id: string;
+  beneficiary_revision: number | bigint;
+  expected_claim_sequence: number | bigint;
+  lifecycle_seal: string;
+  claimable: boolean;
   amount: string;
 }
 
@@ -771,7 +803,8 @@ export interface SigningAlgorithmOption {
 }
 
 export interface IrohaBridge
-  extends OfflineBridge,
+  extends StakingBridge,
+    OfflineBridge,
     SccpBridge,
     AppearanceBridge,
     ActivityBridge,
@@ -836,6 +869,34 @@ export interface IrohaBridge
     input: ConfirmAssetTransferInput,
   ): Promise<AssetTransferConfirmation>;
   cancelAssetTransfer(input: CancelAssetTransferInput): void;
+  getCitizenshipRelease(input: CivicReadContext): Promise<CitizenshipRelease>;
+  listReferenda(
+    input: CivicReadContext & { cursor?: string },
+  ): Promise<ReferendaPage>;
+  listParliamentAttempts(
+    input: CivicReadContext & { cursor?: string },
+  ): Promise<ParliamentAttemptsPage>;
+  listEscrows(
+    input: CivicReadContext & { cursor?: string },
+  ): Promise<EscrowsPage>;
+  /** Null when no such case exists or this wallet may not see it. */
+  getEscrow(
+    input: CivicReadContext & { escrowId: string },
+  ): Promise<EscrowRead | null>;
+  /** Null when this wallet is not a court member. */
+  listCourtDisputes(
+    input: CivicReadContext & { status: DocketStatus; cursor?: string },
+  ): Promise<CourtDocketPage | null>;
+  getPendingCivicAction(
+    context: TransactionReviewContext,
+  ): Promise<PendingCivicAction | null>;
+  prepareCivicAction(
+    input: PrepareCivicActionInput,
+  ): Promise<PreparedCivicAction>;
+  confirmCivicAction(
+    input: ConfirmCivicActionInput,
+  ): Promise<CivicActionConfirmation>;
+  cancelCivicAction(input: CancelCivicActionInput): void;
 
   confirmEndpointIdentity(toriiUrl: string, networkId: string): Promise<void>;
   setIrohaConnectContext(input: IrohaConnectWalletContext): void;
@@ -961,7 +1022,6 @@ export interface IrohaBridge
     laneId: number;
     account: string;
     assetHoldingId?: string;
-    uptoEpoch?: number;
   }): Promise<PublicLaneRewardsResponseView>;
   listSubscriptionPlans(
     input: SubscriptionPageInput,
@@ -1007,46 +1067,6 @@ export interface IrohaBridge
     input: SoraCloudHfLeaseJoinInput,
   ): Promise<TransactionSubmissionResult>;
   getParameters(input: { toriiUrl: string }): Promise<Record<string, unknown>>;
-  bondPublicLaneStake(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    laneId: number;
-    stakeAccountId: string;
-    validator: string;
-    amount: string;
-  }): Promise<TransactionSubmissionResult>;
-  registerPublicLaneValidator(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    laneId: number;
-    validatorAccountId: string;
-    stakeAccountId?: string;
-    peerId: string;
-    selfStake: string;
-    metadata?: Record<string, unknown>;
-  }): Promise<TransactionSubmissionResult>;
-  finalizePublicLaneUnbond(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    laneId: number;
-    stakeAccountId: string;
-    validator: string;
-    requestId: string;
-  }): Promise<TransactionSubmissionResult>;
-  claimPublicLaneRewards(input: {
-    toriiUrl: string;
-    chainId: string;
-    networkId: string;
-    networkPrefix: number;
-    laneId: number;
-    stakeAccountId: string;
-  }): Promise<TransactionSubmissionResult>;
 }
 
 declare global {

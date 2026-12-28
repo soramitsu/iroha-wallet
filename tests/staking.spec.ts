@@ -1,18 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { NexusLifecycleView } from "@/types/iroha";
 import {
-  calculateRewardApyEstimate,
+  acceptsStake,
+  commissionFromPercent,
+  delegationTerms,
+  xorMinor,
+  xorLiteral,
+  sumXor,
   chooseDefaultDataspaceId,
   compareDecimalStrings,
   collectDataspaceOptions,
-  extractValidatorCommissionBps,
   hasClaimableRewards,
   pickDefaultValidator,
   readValidatorEndpoint,
   resolveLaneForDataspace,
-  resolveRewardEpochSpan,
-  sumRewardAmounts,
-  sumStakeShares,
 } from "@/utils/staking";
 
 const LIFECYCLE_CATALOG_HASH =
@@ -40,7 +41,7 @@ const lifecycleLane = (
   governance: null,
   settlement: "xor",
   storage: "full_replica",
-  proof_scheme: "merkle_sha256",
+  proof_scheme: "sorafs_por_blake3",
   manifest_policy: "strict",
   confidential_compute: null,
   scheduler: null,
@@ -57,6 +58,7 @@ const lifecycleFixture = (
   const orderedLanes = [...lanes].sort((left, right) => left.id - right.id);
   return {
     version: 1,
+    runtime_catalog_hash: null,
     lane_count: orderedLanes.at(-1)!.id + 1,
     lanes: orderedLanes,
     catalog_hash: LIFECYCLE_CATALOG_HASH,
@@ -81,7 +83,7 @@ describe("staking utilities", () => {
 
     expect(options.map((option) => option.dataspaceId)).toEqual(["1", "2"]);
     expect(options[1].lanes.map((lane) => lane.laneId)).toEqual([3, 9]);
-    expect(options[1].totalValidators).toBe(0);
+    expect(resolveLaneForDataspace(options, "2", 9)?.laneId).toBe(9);
 
     const defaultDataspace = chooseDefaultDataspaceId(options, null);
     expect(defaultDataspace).toBe("1");
@@ -99,12 +101,28 @@ describe("staking utilities", () => {
       },
       {
         validator: "validator-2",
+        authority_source: "staking",
+        metadata: {
+          operator_commission_bps: 0,
+        },
         status: { type: "Active" },
       },
     ] as any;
 
-    expect(pickDefaultValidator(validators, "validator-1")).toBe("validator-1");
-    expect(pickDefaultValidator(validators, "")).toBe("validator-2");
+    expect(pickDefaultValidator(validators, "validator-1", "alice")).toBe(
+      "validator-1",
+    );
+    expect(pickDefaultValidator(validators, "", "alice")).toBe("validator-2");
+    expect(
+      pickDefaultValidator(
+        [
+          { ...validators[1], metadata: {} },
+          { ...validators[1], validator: "validator-3" },
+        ],
+        "",
+        "alice",
+      ),
+    ).toBe("validator-3");
   });
 
   it("returns no options when the lifecycle is unavailable", () => {
@@ -146,116 +164,87 @@ describe("staking utilities", () => {
     );
   });
 
-  it("detects whether rewards include a positive claimable amount", () => {
-    expect(hasClaimableRewards([])).toBe(false);
+  it("ignores restricted lanes and supports a non-default public lane", () => {
+    const options = collectDataspaceOptions(
+      lifecycleFixture([
+        { ...lifecycleLane(1, "1"), visibility: "restricted" },
+        lifecycleLane(2, "1"),
+        lifecycleLane(3, "1"),
+      ]),
+    );
+    expect(resolveLaneForDataspace(options, "1")?.laneId).toBe(2);
+    expect(resolveLaneForDataspace(options, "1", 3)?.laneId).toBe(3);
+  });
+
+  it("counts only positive funded entitlements as claimable", () => {
     expect(
       hasClaimableRewards([
-        {
-          amount: "0",
-        } as any,
-        {
-          amount: "0.000",
-        } as any,
-      ]),
+        { amount: "0", claimable: true },
+        { amount: "10", claimable: false },
+      ] as any),
     ).toBe(false);
     expect(
-      hasClaimableRewards([
-        {
-          amount: "0",
-        } as any,
-        {
-          amount: "0.0100",
-        } as any,
-      ]),
+      hasClaimableRewards([{ amount: "0.000000001", claimable: true }] as any),
     ).toBe(true);
+  });
+
+  it("keeps full-width XOR exact", () => {
+    expect(sumXor(["9007199254740993.000000001", "0.000000009"])).toBe(
+      "9007199254740993.00000001",
+    );
+    expect(xorLiteral(xorMinor("18446744073.709551615"))).toBe(
+      "18446744073.709551615",
+    );
+    expect(() => xorMinor("0.0000000001")).toThrow();
+  });
+
+  it("converts every supported percentage to its exact basis points", () => {
+    for (let bps = 0; bps <= 10_000; bps++) {
+      const input = (bps / 100).toFixed(2);
+      expect(commissionFromPercent(input)?.commissionBps).toBe(bps);
+    }
+  });
+
+  it("requires an explicit whole commission from 0 to 10000 to accept nominations", () => {
+    for (const commissionBps of [0, 1, 9999, 10_000]) {
+      expect(
+        delegationTerms({ operator_commission_bps: commissionBps }),
+      ).toEqual({ commissionBps });
+    }
+    for (const value of [null, -1, 1.1, 10_001, "1", true, 1n]) {
+      expect(delegationTerms({ operator_commission_bps: value })).toBeNull();
+    }
+    expect(delegationTerms({ commission_bps: 250 })).toBeNull();
     expect(
-      hasClaimableRewards([
-        {
-          amount: "not-a-number",
-        } as any,
-      ]),
+      delegationTerms({
+        delegation_limit_xor_minor: 1,
+        operator_commission_bps: 0,
+      }),
+    ).toBeNull();
+  });
+
+  it("distinguishes zero commission nominations from self stake only", () => {
+    const validator = {
+      validator: "v",
+      authority_source: "staking",
+      status: { type: "PendingActivation" },
+      total_stake: "12",
+      self_stake: "2",
+      metadata: {
+        operator_commission_bps: 0,
+      },
+    } as any;
+    expect(acceptsStake(validator, "n")).toBe(true);
+    expect(acceptsStake({ ...validator, metadata: {} }, "v")).toBe(true);
+    expect(acceptsStake({ ...validator, metadata: {} }, "n")).toBe(false);
+    expect(
+      acceptsStake({ ...validator, authority_source: "manifest" }, "v"),
     ).toBe(false);
+    for (const type of ["Exited", "Exiting", "Slashed", "AwaitingReadiness"]) {
+      expect(acceptsStake({ ...validator, status: { type } }, "n")).toBe(false);
+    }
   });
-
-  it("summarizes bonded stake, rewards, and epoch spans for APY estimates", () => {
-    const shares = [
-      { bonded: "10.5" },
-      { bonded: "2" },
-      { bonded: "not-a-number" },
-    ] as any;
-    const rewards = [
-      {
-        amount: "1.5",
-        last_claimed_epoch: 4,
-        pending_through_epoch: 6,
-      },
-      {
-        amount: "0.5",
-        last_claimed_epoch: 5,
-        pending_through_epoch: 7,
-      },
-    ] as any;
-
-    expect(sumStakeShares(shares)).toBe(12.5);
-    expect(sumRewardAmounts(rewards)).toBe(2);
-    expect(resolveRewardEpochSpan(rewards)).toBe(3);
-
-    expect(
-      calculateRewardApyEstimate({
-        rewards,
-        bondedAmount: "100",
-        epochDurationHours: 24,
-      })?.apyPercent,
-    ).toBeCloseTo(243.333, 3);
-  });
-
-  it("returns null APY estimates when observed reward data is incomplete", () => {
-    expect(
-      calculateRewardApyEstimate({
-        rewards: [],
-        bondedAmount: "100",
-        epochDurationHours: 24,
-      }),
-    ).toBeNull();
-    expect(
-      calculateRewardApyEstimate({
-        rewards: [
-          {
-            amount: "1",
-            last_claimed_epoch: 1,
-            pending_through_epoch: 2,
-          } as any,
-        ],
-        bondedAmount: "0",
-        epochDurationHours: 24,
-      }),
-    ).toBeNull();
-    expect(
-      calculateRewardApyEstimate({
-        rewards: [
-          {
-            amount: "1",
-            last_claimed_epoch: 1,
-            pending_through_epoch: 2,
-          } as any,
-        ],
-        bondedAmount: "100",
-        epochDurationHours: 0,
-      }),
-    ).toBeNull();
-  });
-
   it("reads validator operator metadata for fee commission and endpoint", () => {
-    expect(
-      extractValidatorCommissionBps({
-        commission_bps: 250,
-      }),
-    ).toBe(250);
-    expect(
-      extractValidatorCommissionBps({
-        commission_bps: 10_001,
-      }),
-    ).toBeNull();
     expect(
       readValidatorEndpoint({
         endpoint: "https://validator.example",
@@ -264,15 +253,6 @@ describe("staking utilities", () => {
   });
 
   it("rejects compatibility aliases and non-canonical validator metadata", () => {
-    for (const metadata of [
-      { commissionBps: 250 },
-      { commission_percent: 2.5 },
-      { commissionPercent: 2.5 },
-      { commission_bps: "250" },
-    ]) {
-      expect(extractValidatorCommissionBps(metadata)).toBeNull();
-    }
-
     for (const metadata of [
       { rpc_url: "https://validator.example" },
       { rpcUrl: "https://validator.example" },

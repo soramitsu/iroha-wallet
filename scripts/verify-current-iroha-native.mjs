@@ -4,11 +4,13 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { resolveCurrentIrohaSdkRoot } from "./iroha-sdk-current.mjs";
+import { isolateNativeGitTransport } from "./iroha-native-git.mjs";
 import {
   resolveNativeBuildRequirement,
   resolveNativeProvenanceRequirement,
 } from "./postinstallNativeCheck.mjs";
 
+isolateNativeGitTransport();
 const packageDirectory = process.argv[2];
 if (!packageDirectory || process.argv.length !== 3) {
   throw new Error("Pass one staged Iroha package directory to verify.");

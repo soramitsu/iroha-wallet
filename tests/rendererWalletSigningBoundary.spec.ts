@@ -63,7 +63,7 @@ describe("renderer wallet signing boundary", () => {
     const endpointInspection = transfer.indexOf(
       "assertWriteConnectionMatchesEndpoint",
     );
-    const vaultAccess = transfer.indexOf("withAssetTransferSigningMaterial");
+    const vaultAccess = transfer.indexOf("withReviewSigningMaterial");
     const quoteAndSign = transfer.indexOf(".quoteFees(");
     const instruction = transfer.indexOf("buildTransferAssetInstruction");
 

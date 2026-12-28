@@ -3,6 +3,18 @@ import type { SupportedLocale } from "@/i18n/messages";
 
 /** Amount-first Staking copy: Stake, Unstake, and Withdraw instead of bond, unbond, and finalize. */
 export const STAKING_UX_TRANSLATION_KEYS = [
+  "NPoS validators",
+  "Pending",
+  "Stake and fees exceed your available XOR.",
+  "Validator terms changed. Refresh and review the new terms.",
+  "Search",
+  "NPoS · Lane #{lane}",
+  "Not accepting stake",
+  "Accepting stake",
+  "No matching validators.",
+  "Awaiting readiness",
+  "Use up to 9 decimal places.",
+  "NPoS staking requires public lane 0.",
   "(recommended)",
   "Change",
   "Done",
@@ -36,8 +48,8 @@ export const STAKING_TERM_CORRECTION_KEYS = [
   "Alias",
   "Claim Rewards",
   "Commission",
-  "Commission (bps)",
-  "Commission must be a whole number from 0 to 10000.",
+  "Commission (%)",
+  "Enter a commission from 0% to 100% with up to two decimal places.",
   "Connection, account, and validator are required.",
   "Connection, account, dataspace, and validator are required.",
   "Consensus peer ID",
@@ -101,6 +113,21 @@ type ModernLocale = Exclude<SupportedLocale, "en-US" | "egy-Egyp" | "akk-Xsux">;
 
 const MODERN_TRANSLATIONS = {
   "ar-SA": {
+    "NPoS validators": "مدققو NPoS",
+    Pending: "قيد الانتظار",
+    "Stake and fees exceed your available XOR.":
+      "يتجاوز مبلغ التحصيص مع الرسوم رصيد XOR المتاح لديك.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "تغيّرت شروط المدقق. حدّث الصفحة وراجع الشروط الجديدة.",
+    Search: "بحث",
+    "NPoS · Lane #{lane}": "NPoS · مسار التنفيذ رقم {lane}",
+    "Not accepting stake": "لا يقبل التحصيص",
+    "Accepting stake": "يقبل التحصيص",
+    "No matching validators.": "لا يوجد مدققون مطابقون.",
+    "Awaiting readiness": "بانتظار الجاهزية",
+    "Use up to 9 decimal places.": "استخدم 9 منازل عشرية كحد أقصى.",
+    "NPoS staking requires public lane 0.":
+      "يتطلب التحصيص بنظام NPoS مسار التنفيذ العام 0.",
     "(recommended)": "(موصى به)",
     Change: "غيّر",
     Done: "تم",
@@ -130,9 +157,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "الاسم البديل",
     "Claim Rewards": "حصّل المكافآت",
     Commission: "العمولة",
-    "Commission (bps)": "العمولة (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "يجب أن تكون العمولة عددًا صحيحًا من 0 إلى 10000.",
+    "Commission (%)": "العمولة (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "أدخل عمولة من 0% إلى 100% بما لا يزيد على منزلتين عشريتين.",
     "Connection, account, and validator are required.":
       "يلزم الاتصال بالشبكة وتحديد حساب ومدقق.",
     "Connection, account, dataspace, and validator are required.":
@@ -194,6 +221,22 @@ const MODERN_TRANSLATIONS = {
       "{label} · مسارات التنفيذ: {lanes} · المدققون: {validators}",
   },
   "az-AZ": {
+    "NPoS validators": "NPoS qiymətləndiriciləri",
+    Pending: "Gözləmədə",
+    "Stake and fees exceed your available XOR.":
+      "Steykinq məbləği və komissiyalar mövcud XOR balansınızı aşır.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Qiymətləndiricinin şərtləri dəyişib. Məlumatları yeniləyin və yeni şərtləri nəzərdən keçirin.",
+    Search: "Axtar",
+    "NPoS · Lane #{lane}": "NPoS · Lane №{lane}",
+    "Not accepting stake": "Steykinq qəbul etmir",
+    "Accepting stake": "Steykinq qəbul edir",
+    "No matching validators.": "Uyğun qiymətləndirici tapılmadı.",
+    "Awaiting readiness": "Hazırlıq gözlənilir",
+    "Use up to 9 decimal places.":
+      "Vergüldən sonra ən çox 9 rəqəm istifadə edin.",
+    "NPoS staking requires public lane 0.":
+      "NPoS steykinqi üçün 0 nömrəli açıq lane tələb olunur.",
     "(recommended)": "(tövsiyə olunur)",
     Change: "Dəyişdirin",
     Done: "Hazır",
@@ -225,9 +268,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alternativ ad",
     "Claim Rewards": "Mükafatları alın",
     Commission: "Komissiya",
-    "Commission (bps)": "Komissiya (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Komissiya 0 ilə 10000 arasında tam ədəd olmalıdır.",
+    "Commission (%)": "Komissiya (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Komissiyanı 0% ilə 100% arasında, vergüldən sonra ən çox iki rəqəmlə daxil edin.",
     "Connection, account, and validator are required.":
       "Şəbəkə bağlantısı, pul kisəsi hesabı və seçilmiş qiymətləndirici tələb olunur.",
     "Connection, account, dataspace, and validator are required.":
@@ -294,6 +337,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} lane · {validators} qiymətləndirici",
   },
   "ca-ES": {
+    "NPoS validators": "Validadors NPoS",
+    Pending: "Pendent",
+    "Stake and fees exceed your available XOR.":
+      "L’import en staking i les comissions superen el saldo disponible de XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Les condicions del validador han canviat. Actualitzeu les dades i reviseu les noves condicions.",
+    Search: "Cerca",
+    "NPoS · Lane #{lane}": "NPoS · Lane núm. {lane}",
+    "Not accepting stake": "No accepta staking",
+    "Accepting stake": "Accepta staking",
+    "No matching validators.": "No hi ha validadors que coincideixin.",
+    "Awaiting readiness": "En espera de confirmació de disponibilitat",
+    "Use up to 9 decimal places.": "Utilitzeu fins a 9 decimals.",
+    "NPoS staking requires public lane 0.":
+      "L’staking NPoS requereix la lane pública 0.",
     "(recommended)": "(recomanat)",
     Change: "Canvia",
     Done: "Fet",
@@ -324,9 +382,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Àlies",
     "Claim Rewards": "Cobra les recompenses",
     Commission: "Comissió",
-    "Commission (bps)": "Comissió (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "La comissió ha de ser un nombre enter entre 0 i 10000.",
+    "Commission (%)": "Comissió (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Introduïu una comissió del 0% al 100% amb un màxim de dos decimals.",
     "Connection, account, and validator are required.":
       "Calen una connexió de xarxa, un compte i un validador.",
     "Connection, account, dataspace, and validator are required.":
@@ -396,6 +454,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · lanes: {lanes} · validadors: {validators}",
   },
   "cs-CZ": {
+    "NPoS validators": "Validátoři NPoS",
+    Pending: "Čeká se",
+    "Stake and fees exceed your available XOR.":
+      "Částka ke stakingu a poplatky přesahují váš dostupný zůstatek XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Podmínky validátora se změnily. Obnovte údaje a zkontrolujte nové podmínky.",
+    Search: "Hledat",
+    "NPoS · Lane #{lane}": "NPoS · Kanál č. {lane}",
+    "Not accepting stake": "Nepřijímá vklady",
+    "Accepting stake": "Přijímá vklady",
+    "No matching validators.": "Žádní odpovídající validátoři.",
+    "Awaiting readiness": "Čeká na potvrzení připravenosti",
+    "Use up to 9 decimal places.": "Použijte nejvýše 9 desetinných míst.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS vyžaduje veřejný kanál 0.",
     "(recommended)": "(doporučeno)",
     Change: "Změnit",
     Done: "Hotovo",
@@ -425,9 +498,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alternativní název",
     "Claim Rewards": "Vyzvednout odměny",
     Commission: "Provize",
-    "Commission (bps)": "Provize (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Provize musí být celé číslo od 0 do 10000.",
+    "Commission (%)": "Provize (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Zadejte provizi od 0 % do 100 % s nejvýše dvěma desetinnými místy.",
     "Connection, account, and validator are required.":
       "Je potřeba připojení k síti, účet a vybraný validátor.",
     "Connection, account, dataspace, and validator are required.":
@@ -494,6 +567,22 @@ const MODERN_TRANSLATIONS = {
       "{label} · kanály: {lanes} · validátoři: {validators}",
   },
   "de-DE": {
+    "NPoS validators": "NPoS-Validatoren",
+    Pending: "Ausstehend",
+    "Stake and fees exceed your available XOR.":
+      "Staking-Betrag und Gebühren übersteigen Ihr verfügbares XOR-Guthaben.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Die Bedingungen des Validators haben sich geändert. Aktualisieren Sie die Ansicht und prüfen Sie die neuen Bedingungen.",
+    Search: "Suchen",
+    "NPoS · Lane #{lane}": "NPoS · Lane Nr. {lane}",
+    "Not accepting stake": "Nimmt keinen Stake an",
+    "Accepting stake": "Nimmt Stake an",
+    "No matching validators.": "Keine passenden Validatoren gefunden.",
+    "Awaiting readiness": "Wartet auf Bereitschaftsmeldung",
+    "Use up to 9 decimal places.":
+      "Verwenden Sie höchstens 9 Nachkommastellen.",
+    "NPoS staking requires public lane 0.":
+      "Für NPoS-Staking ist die öffentliche Lane 0 erforderlich.",
     "(recommended)": "(empfohlen)",
     Change: "Ändern",
     Done: "Fertig",
@@ -524,9 +613,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Belohnungen abholen",
     Commission: "Provision",
-    "Commission (bps)": "Provision (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Die Provision muss eine ganze Zahl von 0 bis 10.000 sein.",
+    "Commission (%)": "Provision (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Geben Sie eine Provision von 0 % bis 100 % mit bis zu zwei Nachkommastellen ein.",
     "Connection, account, and validator are required.":
       "Eine Netzwerkverbindung, ein Wallet-Konto und ein ausgewählter Validator sind erforderlich.",
     "Connection, account, dataspace, and validator are required.":
@@ -596,6 +685,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · Lanes: {lanes} · Validatoren: {validators}",
   },
   "es-ES": {
+    "NPoS validators": "Validadores de NPoS",
+    Pending: "Pendiente",
+    "Stake and fees exceed your available XOR.":
+      "El importe en staking y las comisiones superan tu saldo disponible de XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Han cambiado las condiciones del validador. Actualiza los datos y revisa las nuevas condiciones.",
+    Search: "Buscar",
+    "NPoS · Lane #{lane}": "NPoS · Lane n.º {lane}",
+    "Not accepting stake": "No acepta staking",
+    "Accepting stake": "Acepta staking",
+    "No matching validators.": "No hay validadores que coincidan.",
+    "Awaiting readiness": "En espera de confirmación de disponibilidad",
+    "Use up to 9 decimal places.": "Usa hasta 9 decimales.",
+    "NPoS staking requires public lane 0.":
+      "El staking NPoS requiere la lane pública 0.",
     "(recommended)": "(recomendado)",
     Change: "Cambiar",
     Done: "Listo",
@@ -626,9 +730,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Cobrar recompensas",
     Commission: "Comisión",
-    "Commission (bps)": "Comisión (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "La comisión debe ser un número entero entre 0 y 10000.",
+    "Commission (%)": "Comisión (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Introduce una comisión del 0 % al 100 % con un máximo de dos decimales.",
     "Connection, account, and validator are required.":
       "Se necesitan una conexión de red, una cuenta y un validador.",
     "Connection, account, dataspace, and validator are required.":
@@ -699,6 +803,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · lanes: {lanes} · validadores: {validators}",
   },
   "fa-IR": {
+    "NPoS validators": "اعتبارسنج‌های NPoS",
+    Pending: "در انتظار",
+    "Stake and fees exceed your available XOR.":
+      "مجموع مبلغ استیک و کارمزدها از موجودی در دسترس XOR شما بیشتر است.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "شرایط اعتبارسنج تغییر کرده است. اطلاعات را به‌روز کنید و شرایط جدید را بررسی کنید.",
+    Search: "جستجو",
+    "NPoS · Lane #{lane}": "NPoS · مسیر اجرای شمارهٔ {lane}",
+    "Not accepting stake": "استیک نمی‌پذیرد",
+    "Accepting stake": "استیک می‌پذیرد",
+    "No matching validators.": "اعتبارسنجی با این مشخصات یافت نشد.",
+    "Awaiting readiness": "در انتظار اعلام آمادگی",
+    "Use up to 9 decimal places.": "حداکثر 9 رقم اعشار وارد کنید.",
+    "NPoS staking requires public lane 0.":
+      "استیکینگ NPoS به مسیر اجرای عمومی 0 نیاز دارد.",
     "(recommended)": "(پیشنهادی)",
     Change: "تغییر",
     Done: "انجام شد",
@@ -729,9 +848,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "نام مستعار",
     "Claim Rewards": "دریافت پاداش‌ها",
     Commission: "نرخ کارمزد",
-    "Commission (bps)": "نرخ کارمزد (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "نرخ کارمزد باید عددی صحیح از 0 تا 10000 باشد.",
+    "Commission (%)": "نرخ کارمزد (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "نرخ کارمزد را بین 0% و 100% با حداکثر دو رقم اعشار وارد کنید.",
     "Connection, account, and validator are required.":
       "اتصال به شبکه، حساب و اعتبارسنج لازم است.",
     "Connection, account, dataspace, and validator are required.":
@@ -797,6 +916,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · مسیرهای اجرا: {lanes} · اعتبارسنج‌ها: {validators}",
   },
   "fi-FI": {
+    "NPoS validators": "NPoS-validaattorit",
+    Pending: "Odottaa",
+    "Stake and fees exceed your available XOR.":
+      "Staking-määrä ja kulut ylittävät käytettävissä olevan XOR-saldosi.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Validaattorin ehdot ovat muuttuneet. Päivitä tiedot ja tarkista uudet ehdot.",
+    Search: "Hae",
+    "NPoS · Lane #{lane}": "NPoS · Lane nro {lane}",
+    "Not accepting stake": "Ei ota vastaan panoksia",
+    "Accepting stake": "Ottaa vastaan panoksia",
+    "No matching validators.": "Hakua vastaavia validaattoreita ei löytynyt.",
+    "Awaiting readiness": "Odottaa valmiusilmoitusta",
+    "Use up to 9 decimal places.": "Käytä enintään 9 desimaalia.",
+    "NPoS staking requires public lane 0.":
+      "NPoS-staking edellyttää julkista lanea 0.",
     "(recommended)": "(suositeltu)",
     Change: "Vaihda",
     Done: "Valmis",
@@ -826,9 +960,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Lunasta palkinnot",
     Commission: "Provisio",
-    "Commission (bps)": "Provisio (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Provision on oltava kokonaisluku väliltä 0–10 000.",
+    "Commission (%)": "Provisio (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Anna palkkio väliltä 0–100 % enintään kahden desimaalin tarkkuudella.",
     "Connection, account, and validator are required.":
       "Tarvitaan verkkoyhteys, lompakkotili ja valittu validaattori.",
     "Connection, account, dataspace, and validator are required.":
@@ -895,6 +1029,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · Laneja: {lanes} · Validaattoreita: {validators}",
   },
   "fr-FR": {
+    "NPoS validators": "Validateurs NPoS",
+    Pending: "En attente",
+    "Stake and fees exceed your available XOR.":
+      "Le montant mis en staking et les frais dépassent votre solde disponible en XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Les conditions du validateur ont changé. Actualisez les données et vérifiez les nouvelles conditions.",
+    Search: "Rechercher",
+    "NPoS · Lane #{lane}": "NPoS · Lane n° {lane}",
+    "Not accepting stake": "N’accepte pas de mises en staking",
+    "Accepting stake": "Accepte les mises en staking",
+    "No matching validators.": "Aucun validateur correspondant.",
+    "Awaiting readiness": "En attente de confirmation de disponibilité",
+    "Use up to 9 decimal places.": "Utilisez jusqu’à 9 décimales.",
+    "NPoS staking requires public lane 0.":
+      "Le staking NPoS nécessite la lane publique 0.",
     "(recommended)": "(recommandé)",
     Change: "Modifier",
     Done: "Terminé",
@@ -925,9 +1074,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Récupérer les récompenses",
     Commission: "Taux de commission",
-    "Commission (bps)": "Commission (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "La commission doit être un nombre entier compris entre 0 et 10000.",
+    "Commission (%)": "Commission (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Saisissez une commission de 0 % à 100 % avec deux décimales au maximum.",
     "Connection, account, and validator are required.":
       "Une connexion réseau, un compte et un validateur sont nécessaires.",
     "Connection, account, dataspace, and validator are required.":
@@ -998,6 +1147,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · lanes : {lanes} · validateurs : {validators}",
   },
   "he-IL": {
+    "NPoS validators": "מאמתי NPoS",
+    Pending: "בהמתנה",
+    "Stake and fees exceed your available XOR.":
+      "סכום הסטייקינג והעמלות גבוה מיתרת ה־XOR הזמינה שלך.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "תנאי המאמת השתנו. יש לרענן את הנתונים ולעיין בתנאים החדשים.",
+    Search: "חיפוש",
+    "NPoS · Lane #{lane}": "NPoS · נתיב ביצוע מס׳ {lane}",
+    "Not accepting stake": "לא מקבל סטייקינג",
+    "Accepting stake": "מקבל סטייקינג",
+    "No matching validators.": "לא נמצאו מאמתים מתאימים.",
+    "Awaiting readiness": "ממתין לאישור מוכנות",
+    "Use up to 9 decimal places.": "אפשר להזין עד 9 ספרות אחרי הנקודה.",
+    "NPoS staking requires public lane 0.":
+      "סטייקינג ב־NPoS דורש את נתיב הביצוע הציבורי 0.",
     "(recommended)": "(מומלץ)",
     Change: "שנה",
     Done: "סיום",
@@ -1027,9 +1191,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "כינוי",
     "Claim Rewards": "אסוף תגמולים",
     Commission: "עמלה",
-    "Commission (bps)": "עמלה (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "העמלה חייבת להיות מספר שלם מ־0 עד 10000.",
+    "Commission (%)": "עמלה (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "יש להזין עמלה בין 0% ל-100% עם עד שתי ספרות אחרי הנקודה.",
     "Connection, account, and validator are required.":
       "נדרשים חיבור לרשת, חשבון ומאמת.",
     "Connection, account, dataspace, and validator are required.":
@@ -1092,6 +1256,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · נתיבי ביצוע: {lanes} · מאמתים: {validators}",
   },
   "hi-IN": {
+    "NPoS validators": "NPoS सत्यापनकर्ता",
+    Pending: "लंबित",
+    "Stake and fees exceed your available XOR.":
+      "स्टेक की राशि और शुल्क आपके उपलब्ध XOR से ज़्यादा हैं।",
+    "Validator terms changed. Refresh and review the new terms.":
+      "सत्यापनकर्ता की शर्तें बदल गई हैं। जानकारी रीफ़्रेश करें और नई शर्तों की समीक्षा करें।",
+    Search: "खोजें",
+    "NPoS · Lane #{lane}": "NPoS · निष्पादन लेन संख्या {lane}",
+    "Not accepting stake": "स्टेक स्वीकार नहीं कर रहा है",
+    "Accepting stake": "स्टेक स्वीकार कर रहा है",
+    "No matching validators.": "कोई मेल खाता सत्यापनकर्ता नहीं मिला।",
+    "Awaiting readiness": "तैयारी की पुष्टि की प्रतीक्षा में",
+    "Use up to 9 decimal places.": "दशमलव के बाद अधिकतम 9 अंक डालें।",
+    "NPoS staking requires public lane 0.":
+      "NPoS स्टेकिंग के लिए सार्वजनिक निष्पादन लेन 0 आवश्यक है।",
     "(recommended)": "(अनुशंसित)",
     Change: "बदलें",
     Done: "हो गया",
@@ -1122,9 +1301,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "उपनाम",
     "Claim Rewards": "पुरस्कार प्राप्त करें",
     Commission: "कमीशन",
-    "Commission (bps)": "कमीशन (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "कमीशन 0 से 10000 तक का पूर्णांक होना चाहिए।",
+    "Commission (%)": "कमीशन (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "0% से 100% तक कमीशन दर्ज करें। दशमलव के बाद अधिकतम दो अंक रखें।",
     "Connection, account, and validator are required.":
       "नेटवर्क से कनेक्शन, खाता और सत्यापनकर्ता आवश्यक हैं।",
     "Connection, account, dataspace, and validator are required.":
@@ -1190,6 +1369,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · निष्पादन लेन: {lanes} · सत्यापनकर्ता: {validators}",
   },
   "hu-HU": {
+    "NPoS validators": "NPoS-validátorok",
+    Pending: "Függőben",
+    "Stake and fees exceed your available XOR.":
+      "A lekötött összeg és a díjak meghaladják a rendelkezésre álló XOR-egyenlegét.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "A validátor feltételei megváltoztak. Frissítse az adatokat, és tekintse át az új feltételeket.",
+    Search: "Keresés",
+    "NPoS · Lane #{lane}": "NPoS · {lane}. lane",
+    "Not accepting stake": "Nem fogad lekötést",
+    "Accepting stake": "Lekötést fogad",
+    "No matching validators.": "Nincs megfelelő validátor.",
+    "Awaiting readiness": "Készenléti visszajelzésre vár",
+    "Use up to 9 decimal places.": "Legfeljebb 9 tizedesjegyet adjon meg.",
+    "NPoS staking requires public lane 0.":
+      "Az NPoS-stakinghez a 0-s nyilvános lane szükséges.",
     "(recommended)": "(ajánlott)",
     Change: "Módosítás",
     Done: "Kész",
@@ -1221,9 +1415,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Megjelenítési név",
     "Claim Rewards": "Jutalmak begyűjtése",
     Commission: "Jutalék",
-    "Commission (bps)": "Jutalék (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "A jutaléknak 0 és 10 000 közötti egész számnak kell lennie.",
+    "Commission (%)": "Jutalék (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Adjon meg 0% és 100% közötti jutalékot legfeljebb két tizedesjeggyel.",
     "Connection, account, and validator are required.":
       "Hálózati kapcsolat, tárcafiók és kiválasztott validátor szükséges.",
     "Connection, account, dataspace, and validator are required.":
@@ -1292,6 +1486,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · Lane: {lanes} · Validátor: {validators}",
   },
   "id-ID": {
+    "NPoS validators": "Validator NPoS",
+    Pending: "Menunggu",
+    "Stake and fees exceed your available XOR.":
+      "Jumlah staking dan biaya melebihi saldo XOR yang tersedia.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Ketentuan validator telah berubah. Muat ulang dan tinjau ketentuan baru.",
+    Search: "Cari",
+    "NPoS · Lane #{lane}": "NPoS · Lane nomor {lane}",
+    "Not accepting stake": "Tidak menerima staking",
+    "Accepting stake": "Menerima staking",
+    "No matching validators.": "Tidak ada validator yang cocok.",
+    "Awaiting readiness": "Menunggu konfirmasi kesiapan",
+    "Use up to 9 decimal places.": "Gunakan maksimal 9 angka desimal.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS memerlukan lane publik 0.",
     "(recommended)": "(direkomendasikan)",
     Change: "Ubah",
     Done: "Selesai",
@@ -1322,9 +1531,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Klaim imbalan",
     Commission: "Komisi",
-    "Commission (bps)": "Komisi (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Komisi harus berupa bilangan bulat dari 0 hingga 10000.",
+    "Commission (%)": "Komisi (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Masukkan komisi dari 0% hingga 100% dengan maksimal dua angka desimal.",
     "Connection, account, and validator are required.":
       "Koneksi jaringan, akun dompet, dan validator yang dipilih diperlukan.",
     "Connection, account, dataspace, and validator are required.":
@@ -1389,6 +1598,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} lane · {validators} validator",
   },
   "it-IT": {
+    "NPoS validators": "Validatori NPoS",
+    Pending: "In attesa",
+    "Stake and fees exceed your available XOR.":
+      "L’importo in staking e le commissioni superano il saldo XOR disponibile.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Le condizioni del validatore sono cambiate. Aggiorna i dati e verifica le nuove condizioni.",
+    Search: "Cerca",
+    "NPoS · Lane #{lane}": "NPoS · Lane n. {lane}",
+    "Not accepting stake": "Non accetta staking",
+    "Accepting stake": "Accetta staking",
+    "No matching validators.": "Nessun validatore corrispondente.",
+    "Awaiting readiness": "In attesa della conferma di disponibilità",
+    "Use up to 9 decimal places.": "Usa al massimo 9 cifre decimali.",
+    "NPoS staking requires public lane 0.":
+      "Lo staking NPoS richiede la lane pubblica 0.",
     "(recommended)": "(consigliato)",
     Change: "Cambia",
     Done: "Fatto",
@@ -1419,9 +1643,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Riscuoti premi",
     Commission: "Commissione",
-    "Commission (bps)": "Commissione (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "La commissione deve essere un numero intero compreso tra 0 e 10000.",
+    "Commission (%)": "Commissione (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Inserisci una commissione dallo 0% al 100% con un massimo di due decimali.",
     "Connection, account, and validator are required.":
       "Sono necessari una connessione di rete, un account e un validatore.",
     "Connection, account, dataspace, and validator are required.":
@@ -1490,6 +1714,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · lane: {lanes} · validatori: {validators}",
   },
   "ja-JP": {
+    "NPoS validators": "NPoSバリデーター",
+    Pending: "保留中",
+    "Stake and fees exceed your available XOR.":
+      "ステーキング額と手数料の合計が利用可能なXOR残高を超えています。",
+    "Validator terms changed. Refresh and review the new terms.":
+      "バリデーターの条件が変更されました。情報を更新して新しい条件を確認してください。",
+    Search: "検索",
+    "NPoS · Lane #{lane}": "NPoS · レーン{lane}",
+    "Not accepting stake": "ステーキング受付停止中",
+    "Accepting stake": "ステーキング受付中",
+    "No matching validators.": "条件に一致するバリデーターがありません。",
+    "Awaiting readiness": "準備完了の確認待ち",
+    "Use up to 9 decimal places.": "小数点以下は9桁以内で入力してください。",
+    "NPoS staking requires public lane 0.":
+      "NPoSのステーキングには公開レーン0が必要です。",
     "(recommended)": "（推奨）",
     Change: "変更",
     Done: "完了",
@@ -1520,9 +1759,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "エイリアス",
     "Claim Rewards": "報酬を受け取る",
     Commission: "手数料率",
-    "Commission (bps)": "手数料率（bps）",
-    "Commission must be a whole number from 0 to 10000.":
-      "手数料率は0から10000までの整数で入力してください。",
+    "Commission (%)": "手数料率（%）",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "手数料率は0%から100%までの範囲で、小数第2位まで入力してください。",
     "Connection, account, and validator are required.":
       "ネットワークに接続し、ウォレットアカウントとバリデーターを選択してください。",
     "Connection, account, dataspace, and validator are required.":
@@ -1588,6 +1827,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · レーン: {lanes} · バリデーター: {validators}",
   },
   "ko-KR": {
+    "NPoS validators": "NPoS 검증인",
+    Pending: "대기 중",
+    "Stake and fees exceed your available XOR.":
+      "스테이킹 금액과 수수료의 합계가 사용 가능한 XOR 잔액을 초과합니다.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "검증인의 조건이 변경되었습니다. 새로고침하여 변경된 조건을 확인하세요.",
+    Search: "검색",
+    "NPoS · Lane #{lane}": "NPoS · 레인 {lane}",
+    "Not accepting stake": "스테이킹 접수 중지",
+    "Accepting stake": "스테이킹 접수 중",
+    "No matching validators.": "일치하는 검증인이 없습니다.",
+    "Awaiting readiness": "준비 완료 확인 대기 중",
+    "Use up to 9 decimal places.": "소수점 이하 9자리까지 입력하세요.",
+    "NPoS staking requires public lane 0.":
+      "NPoS 스테이킹에는 공개 레인 0이 필요합니다.",
     "(recommended)": "(권장)",
     Change: "변경",
     Done: "완료",
@@ -1617,9 +1871,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "별칭",
     "Claim Rewards": "보상 받기",
     Commission: "수수료율",
-    "Commission (bps)": "수수료율 (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "수수료율은 0 이상 10000 이하의 정수여야 합니다.",
+    "Commission (%)": "수수료율 (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "수수료율은 0%에서 100% 사이로 소수점 둘째 자리까지 입력하세요.",
     "Connection, account, and validator are required.":
       "네트워크에 연결하고 지갑 계정과 검증인을 선택해야 합니다.",
     "Connection, account, dataspace, and validator are required.":
@@ -1683,6 +1937,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · 레인: {lanes} · 검증인: {validators}",
   },
   "ms-MY": {
+    "NPoS validators": "Pengesah NPoS",
+    Pending: "Menunggu",
+    "Stake and fees exceed your available XOR.":
+      "Jumlah staking dan yuran melebihi baki XOR yang tersedia.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Syarat pengesah telah berubah. Muat semula dan semak syarat baharu.",
+    Search: "Cari",
+    "NPoS · Lane #{lane}": "NPoS · Lane no. {lane}",
+    "Not accepting stake": "Tidak menerima staking",
+    "Accepting stake": "Menerima staking",
+    "No matching validators.": "Tiada pengesah yang sepadan.",
+    "Awaiting readiness": "Menunggu pengesahan kesediaan",
+    "Use up to 9 decimal places.": "Gunakan sehingga 9 tempat perpuluhan.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS memerlukan lane awam 0.",
     "(recommended)": "(disyorkan)",
     Change: "Tukar",
     Done: "Selesai",
@@ -1713,9 +1982,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Kutip ganjaran",
     Commission: "Komisen",
-    "Commission (bps)": "Komisen (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Komisen mestilah nombor bulat dari 0 hingga 10000.",
+    "Commission (%)": "Komisen (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Masukkan komisen dari 0% hingga 100% dengan maksimum dua tempat perpuluhan.",
     "Connection, account, and validator are required.":
       "Sambungan rangkaian, akaun dompet dan pengesah yang dipilih diperlukan.",
     "Connection, account, dataspace, and validator are required.":
@@ -1782,6 +2051,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} lane · {validators} pengesah",
   },
   "nb-NO": {
+    "NPoS validators": "NPoS-validatorer",
+    Pending: "Venter",
+    "Stake and fees exceed your available XOR.":
+      "Stakingbeløpet og gebyrene overstiger den tilgjengelige XOR-saldoen din.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Vilkårene til validatoren er endret. Oppdater og se gjennom de nye vilkårene.",
+    Search: "Søk",
+    "NPoS · Lane #{lane}": "NPoS · Lane nr. {lane}",
+    "Not accepting stake": "Tar ikke imot staking",
+    "Accepting stake": "Tar imot staking",
+    "No matching validators.": "Ingen samsvarende validatorer.",
+    "Awaiting readiness": "Venter på klarsignal",
+    "Use up to 9 decimal places.": "Bruk opptil 9 desimaler.",
+    "NPoS staking requires public lane 0.":
+      "NPoS-staking krever offentlig lane 0.",
     "(recommended)": "(anbefalt)",
     Change: "Endre",
     Done: "Ferdig",
@@ -1812,9 +2096,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Hent belønninger",
     Commission: "Provisjon",
-    "Commission (bps)": "Provisjon (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Provisjonen må være et heltall fra 0 til 10 000.",
+    "Commission (%)": "Provisjon (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Angi en provisjon fra 0 % til 100 % med opptil to desimaler.",
     "Connection, account, and validator are required.":
       "Det kreves en nettverkstilkobling, en lommebokkonto og en valgt validator.",
     "Connection, account, dataspace, and validator are required.":
@@ -1883,6 +2167,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · Laner: {lanes} · Validatorer: {validators}",
   },
   "nl-NL": {
+    "NPoS validators": "NPoS-validators",
+    Pending: "In afwachting",
+    "Stake and fees exceed your available XOR.":
+      "Het stakingbedrag en de kosten zijn samen hoger dan uw beschikbare XOR-saldo.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "De voorwaarden van de validator zijn gewijzigd. Vernieuw de gegevens en controleer de nieuwe voorwaarden.",
+    Search: "Zoeken",
+    "NPoS · Lane #{lane}": "NPoS · Lane nr. {lane}",
+    "Not accepting stake": "Accepteert geen stake",
+    "Accepting stake": "Accepteert stake",
+    "No matching validators.": "Geen overeenkomende validators gevonden.",
+    "Awaiting readiness": "Wacht op gereedmelding",
+    "Use up to 9 decimal places.": "Gebruik maximaal 9 decimalen.",
+    "NPoS staking requires public lane 0.":
+      "Voor NPoS-staking is openbare lane 0 vereist.",
     "(recommended)": "(aanbevolen)",
     Change: "Wijzigen",
     Done: "Gereed",
@@ -1913,9 +2212,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Beloningen innen",
     Commission: "Commissie",
-    "Commission (bps)": "Commissie (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "De commissie moet een geheel getal van 0 tot en met 10.000 zijn.",
+    "Commission (%)": "Commissie (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Voer een commissie van 0% tot 100% in met maximaal twee decimalen.",
     "Connection, account, and validator are required.":
       "Een netwerkverbinding, een walletaccount en een geselecteerde validator zijn vereist.",
     "Connection, account, dataspace, and validator are required.":
@@ -1984,6 +2283,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · Lanes: {lanes} · Validators: {validators}",
   },
   "pl-PL": {
+    "NPoS validators": "Walidatorzy NPoS",
+    Pending: "Oczekuje",
+    "Stake and fees exceed your available XOR.":
+      "Kwota stakingu i opłaty przekraczają dostępne saldo XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Warunki walidatora uległy zmianie. Odśwież dane i sprawdź nowe warunki.",
+    Search: "Szukaj",
+    "NPoS · Lane #{lane}": "NPoS · Kanał nr {lane}",
+    "Not accepting stake": "Nie przyjmuje środków do stakingu",
+    "Accepting stake": "Przyjmuje środki do stakingu",
+    "No matching validators.": "Nie znaleziono pasujących walidatorów.",
+    "Awaiting readiness": "Oczekuje na potwierdzenie gotowości",
+    "Use up to 9 decimal places.": "Użyj maksymalnie 9 miejsc po przecinku.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS wymaga publicznego kanału 0.",
     "(recommended)": "(zalecany)",
     Change: "Zmień",
     Done: "Gotowe",
@@ -2013,9 +2327,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Nazwa alternatywna",
     "Claim Rewards": "Odbierz nagrody",
     Commission: "Prowizja",
-    "Commission (bps)": "Prowizja (pb)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Prowizja musi być liczbą całkowitą od 0 do 10000.",
+    "Commission (%)": "Prowizja (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Wpisz prowizję od 0% do 100% z dokładnością do dwóch miejsc po przecinku.",
     "Connection, account, and validator are required.":
       "Wymagane są połączenie z siecią, konto i wybrany walidator.",
     "Connection, account, dataspace, and validator are required.":
@@ -2082,6 +2396,22 @@ const MODERN_TRANSLATIONS = {
       "{label} · kanały: {lanes} · walidatorzy: {validators}",
   },
   "pt-PT": {
+    "NPoS validators": "Validadores NPoS",
+    Pending: "Pendente",
+    "Stake and fees exceed your available XOR.":
+      "O montante em staking e as taxas excedem o seu saldo disponível de XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "As condições do validador mudaram. Atualize os dados e consulte as novas condições.",
+    Search: "Pesquisar",
+    "NPoS · Lane #{lane}": "NPoS · Lane n.º {lane}",
+    "Not accepting stake": "Não aceita staking",
+    "Accepting stake": "Aceita staking",
+    "No matching validators.":
+      "Não foram encontrados validadores correspondentes.",
+    "Awaiting readiness": "A aguardar confirmação de disponibilidade",
+    "Use up to 9 decimal places.": "Utilize até 9 casas decimais.",
+    "NPoS staking requires public lane 0.":
+      "O staking NPoS requer a lane pública 0.",
     "(recommended)": "(recomendado)",
     Change: "Alterar",
     Done: "Concluído",
@@ -2112,9 +2442,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Alias",
     "Claim Rewards": "Receber recompensas",
     Commission: "Comissão",
-    "Commission (bps)": "Comissão (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "A comissão deve ser um número inteiro entre 0 e 10000.",
+    "Commission (%)": "Comissão (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Introduza uma comissão de 0% a 100% com até duas casas decimais.",
     "Connection, account, and validator are required.":
       "São necessários uma ligação à rede, uma conta e um validador.",
     "Connection, account, dataspace, and validator are required.":
@@ -2183,6 +2513,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · lanes: {lanes} · validadores: {validators}",
   },
   "ru-RU": {
+    "NPoS validators": "Валидаторы NPoS",
+    Pending: "В ожидании",
+    "Stake and fees exceed your available XOR.":
+      "Сумма стейкинга и комиссий превышает доступный баланс XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Условия валидатора изменились. Обновите данные и проверьте новые условия.",
+    Search: "Поиск",
+    "NPoS · Lane #{lane}": "NPoS · Лейн №{lane}",
+    "Not accepting stake": "Не принимает средства в стейкинг",
+    "Accepting stake": "Принимает средства в стейкинг",
+    "No matching validators.": "Подходящие валидаторы не найдены.",
+    "Awaiting readiness": "Ожидает подтверждения готовности",
+    "Use up to 9 decimal places.": "Введите не более 9 знаков после запятой.",
+    "NPoS staking requires public lane 0.":
+      "Для стейкинга NPoS нужен публичный лейн 0.",
     "(recommended)": "(рекомендуется)",
     Change: "Изменить",
     Done: "Готово",
@@ -2213,9 +2558,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Псевдоним",
     "Claim Rewards": "Получить награды",
     Commission: "Комиссия",
-    "Commission (bps)": "Комиссия (б. п.)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Комиссия должна быть целым числом от 0 до 10000.",
+    "Commission (%)": "Комиссия (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Введите комиссию от 0% до 100%, указав не более двух знаков после запятой.",
     "Connection, account, and validator are required.":
       "Требуются подключение к сети, аккаунт и выбранный валидатор.",
     "Connection, account, dataspace, and validator are required.":
@@ -2284,6 +2629,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · лейны: {lanes} · валидаторы: {validators}",
   },
   "sl-SI": {
+    "NPoS validators": "Validatorji NPoS",
+    Pending: "V čakanju",
+    "Stake and fees exceed your available XOR.":
+      "Znesek za staking in provizije presegajo razpoložljivo stanje XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Pogoji validatorja so se spremenili. Osvežite podatke in preglejte nove pogoje.",
+    Search: "Iskanje",
+    "NPoS · Lane #{lane}": "NPoS · Izvedbeni segment št. {lane}",
+    "Not accepting stake": "Ne sprejema sredstev za staking",
+    "Accepting stake": "Sprejema sredstva za staking",
+    "No matching validators.": "Ni ustreznih validatorjev.",
+    "Awaiting readiness": "Čaka na potrditev pripravljenosti",
+    "Use up to 9 decimal places.": "Uporabite največ 9 decimalnih mest.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS zahteva javni izvedbeni segment 0.",
     "(recommended)": "(priporočeno)",
     Change: "Spremenite",
     Done: "Končano",
@@ -2314,9 +2674,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Vzdevek",
     "Claim Rewards": "Prevzemite nagrade",
     Commission: "Provizija",
-    "Commission (bps)": "Provizija (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Provizija mora biti celo število od 0 do 10000.",
+    "Commission (%)": "Provizija (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Vnesite provizijo od 0 % do 100 % z največ dvema decimalnima mestoma.",
     "Connection, account, and validator are required.":
       "Potrebni so omrežna povezava, račun denarnice in izbrani validator.",
     "Connection, account, dataspace, and validator are required.":
@@ -2385,6 +2745,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · izvedbeni segmenti: {lanes} · validatorji: {validators}",
   },
   "sr-RS": {
+    "NPoS validators": "NPoS валидатори",
+    Pending: "На чекању",
+    "Stake and fees exceed your available XOR.":
+      "Износ за стејкинг и накнаде премашују расположиви износ XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Услови валидатора су се променили. Освежите податке и проверите нове услове.",
+    Search: "Претрага",
+    "NPoS · Lane #{lane}": "NPoS · Лејн бр. {lane}",
+    "Not accepting stake": "Не прихвата средства за стејкинг",
+    "Accepting stake": "Прихвата средства за стејкинг",
+    "No matching validators.": "Нема одговарајућих валидатора.",
+    "Awaiting readiness": "Чека потврду спремности",
+    "Use up to 9 decimal places.": "Користите највише 9 децималних места.",
+    "NPoS staking requires public lane 0.":
+      "За NPoS стејкинг је потребан јавни лејн 0.",
     "(recommended)": "(препоручено)",
     Change: "Промените",
     Done: "Готово",
@@ -2415,9 +2790,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Алтернативни назив",
     "Claim Rewards": "Преузмите награде",
     Commission: "Провизија",
-    "Commission (bps)": "Провизија (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Провизија мора бити цео број од 0 до 10000.",
+    "Commission (%)": "Провизија (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Унесите провизију од 0% до 100% са највише две децимале.",
     "Connection, account, and validator are required.":
       "Потребни су веза са мрежом, налог и изабрани валидатор.",
     "Connection, account, dataspace, and validator are required.":
@@ -2486,6 +2861,22 @@ const MODERN_TRANSLATIONS = {
       "{label} · лејнови: {lanes} · валидатори: {validators}",
   },
   "tr-TR": {
+    "NPoS validators": "NPoS doğrulayıcıları",
+    Pending: "Beklemede",
+    "Stake and fees exceed your available XOR.":
+      "Staking tutarı ve ücretler kullanılabilir XOR bakiyenizi aşıyor.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Doğrulayıcının koşulları değişti. Verileri yenileyin ve yeni koşulları inceleyin.",
+    Search: "Ara",
+    "NPoS · Lane #{lane}": "NPoS · Lane no. {lane}",
+    "Not accepting stake": "Staking kabul etmiyor",
+    "Accepting stake": "Staking kabul ediyor",
+    "No matching validators.": "Eşleşen doğrulayıcı bulunamadı.",
+    "Awaiting readiness": "Hazır olduğunun onaylanması bekleniyor",
+    "Use up to 9 decimal places.":
+      "Virgülden sonra en fazla 9 basamak kullanın.",
+    "NPoS staking requires public lane 0.":
+      "NPoS staking için 0 numaralı herkese açık lane gerekir.",
     "(recommended)": "(önerilen)",
     Change: "Değiştirin",
     Done: "Tamam",
@@ -2515,9 +2906,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Takma ad",
     "Claim Rewards": "Ödülleri alın",
     Commission: "Komisyon",
-    "Commission (bps)": "Komisyon (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Komisyon, 0 ile 10000 arasında bir tam sayı olmalıdır.",
+    "Commission (%)": "Komisyon (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "%0 ile %100 arasında, virgülden sonra en fazla iki basamak içeren bir komisyon girin.",
     "Connection, account, and validator are required.":
       "Ağ bağlantısı, cüzdan hesabı ve seçili bir doğrulayıcı gereklidir.",
     "Connection, account, dataspace, and validator are required.":
@@ -2583,6 +2974,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} lane · {validators} doğrulayıcı",
   },
   "uk-UA": {
+    "NPoS validators": "Валідатори NPoS",
+    Pending: "В очікуванні",
+    "Stake and fees exceed your available XOR.":
+      "Сума стейкінгу та комісій перевищує доступний баланс XOR.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Умови валідатора змінилися. Оновіть дані та перевірте нові умови.",
+    Search: "Пошук",
+    "NPoS · Lane #{lane}": "NPoS · Лейн №{lane}",
+    "Not accepting stake": "Не приймає кошти у стейкінг",
+    "Accepting stake": "Приймає кошти у стейкінг",
+    "No matching validators.": "Відповідних валідаторів не знайдено.",
+    "Awaiting readiness": "Очікує на підтвердження готовності",
+    "Use up to 9 decimal places.": "Введіть не більше 9 знаків після коми.",
+    "NPoS staking requires public lane 0.":
+      "Для стейкінгу NPoS потрібен публічний лейн 0.",
     "(recommended)": "(рекомендовано)",
     Change: "Змінити",
     Done: "Готово",
@@ -2613,9 +3019,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Псевдонім",
     "Claim Rewards": "Отримати винагороди",
     Commission: "Комісія",
-    "Commission (bps)": "Комісія (б. п.)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Комісія має бути цілим числом від 0 до 10000.",
+    "Commission (%)": "Комісія (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Введіть комісію від 0% до 100%, указавши не більше двох знаків після коми.",
     "Connection, account, and validator are required.":
       "Потрібні підключення до мережі, обліковий запис і вибраний валідатор.",
     "Connection, account, dataspace, and validator are required.":
@@ -2683,6 +3089,22 @@ const MODERN_TRANSLATIONS = {
       "{label} · лейни: {lanes} · валідатори: {validators}",
   },
   "ur-PK": {
+    "NPoS validators": "NPoS کے تصدیق کنندگان",
+    Pending: "زیر التوا",
+    "Stake and fees exceed your available XOR.":
+      "اسٹیک کی رقم اور فیس آپ کے دستیاب XOR بیلنس سے زیادہ ہیں۔",
+    "Validator terms changed. Refresh and review the new terms.":
+      "تصدیق کنندہ کی شرائط بدل گئی ہیں۔ معلومات تازہ کریں اور نئی شرائط کا جائزہ لیں۔",
+    Search: "تلاش کریں",
+    "NPoS · Lane #{lane}": "NPoS · ایگزیکیوشن لین نمبر {lane}",
+    "Not accepting stake": "اسٹیک قبول نہیں کر رہا",
+    "Accepting stake": "اسٹیک قبول کر رہا ہے",
+    "No matching validators.": "کوئی مماثل تصدیق کنندہ نہیں ملا۔",
+    "Awaiting readiness": "تیاری کی تصدیق کا انتظار ہے",
+    "Use up to 9 decimal places.":
+      "اعشاریے کے بعد زیادہ سے زیادہ 9 ہندسے درج کریں۔",
+    "NPoS staking requires public lane 0.":
+      "NPoS اسٹیکنگ کے لیے عوامی ایگزیکیوشن لین 0 درکار ہے۔",
     "(recommended)": "(تجویز کردہ)",
     Change: "تبدیل کریں",
     Done: "ہو گیا",
@@ -2713,9 +3135,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "عرفی نام",
     "Claim Rewards": "انعامات وصول کریں",
     Commission: "کمیشن",
-    "Commission (bps)": "کمیشن (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "کمیشن 0 سے 10000 تک کوئی صحیح عدد ہونا چاہیے۔",
+    "Commission (%)": "کمیشن (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "0% سے 100% تک کمیشن درج کریں۔ اعشاریے کے بعد زیادہ سے زیادہ دو ہندسے لکھیں۔",
     "Connection, account, and validator are required.":
       "نیٹ ورک سے کنکشن، اکاؤنٹ اور تصدیق کنندہ درکار ہیں۔",
     "Connection, account, dataspace, and validator are required.":
@@ -2782,6 +3204,21 @@ const MODERN_TRANSLATIONS = {
       "{label} · ایگزیکیوشن لین: {lanes} · تصدیق کنندہ: {validators}",
   },
   "vi-VN": {
+    "NPoS validators": "Trình xác thực NPoS",
+    Pending: "Đang chờ",
+    "Stake and fees exceed your available XOR.":
+      "Tổng lượng staking và phí vượt quá số dư XOR khả dụng của bạn.",
+    "Validator terms changed. Refresh and review the new terms.":
+      "Điều khoản của trình xác thực đã thay đổi. Hãy làm mới và xem lại điều khoản mới.",
+    Search: "Tìm kiếm",
+    "NPoS · Lane #{lane}": "NPoS · Lane số {lane}",
+    "Not accepting stake": "Không nhận staking",
+    "Accepting stake": "Nhận staking",
+    "No matching validators.": "Không tìm thấy trình xác thực phù hợp.",
+    "Awaiting readiness": "Đang chờ xác nhận sẵn sàng",
+    "Use up to 9 decimal places.": "Nhập tối đa 9 chữ số sau dấu thập phân.",
+    "NPoS staking requires public lane 0.":
+      "Staking NPoS yêu cầu lane công khai 0.",
     "(recommended)": "(được đề xuất)",
     Change: "Đổi",
     Done: "Xong",
@@ -2811,9 +3248,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "Bí danh",
     "Claim Rewards": "Nhận phần thưởng",
     Commission: "Tỷ lệ hoa hồng",
-    "Commission (bps)": "Tỷ lệ hoa hồng (bps)",
-    "Commission must be a whole number from 0 to 10000.":
-      "Tỷ lệ hoa hồng phải là số nguyên từ 0 đến 10000.",
+    "Commission (%)": "Tỷ lệ hoa hồng (%)",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "Nhập tỷ lệ hoa hồng từ 0% đến 100% với tối đa hai chữ số thập phân.",
     "Connection, account, and validator are required.":
       "Vui lòng kết nối mạng và chọn tài khoản ví cùng trình xác thực.",
     "Connection, account, dataspace, and validator are required.":
@@ -2879,6 +3316,20 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} lane · {validators} trình xác thực",
   },
   "zh-CN": {
+    "NPoS validators": "NPoS 验证器",
+    Pending: "待处理",
+    "Stake and fees exceed your available XOR.":
+      "质押金额和手续费之和超出您的可用 XOR 余额。",
+    "Validator terms changed. Refresh and review the new terms.":
+      "验证器的条款已更改。请刷新并查看新条款。",
+    Search: "搜索",
+    "NPoS · Lane #{lane}": "NPoS · 执行通道 {lane}",
+    "Not accepting stake": "不接受质押",
+    "Accepting stake": "接受质押",
+    "No matching validators.": "未找到匹配的验证器。",
+    "Awaiting readiness": "等待就绪确认",
+    "Use up to 9 decimal places.": "最多输入 9 位小数。",
+    "NPoS staking requires public lane 0.": "NPoS 质押需要公共执行通道 0。",
     "(recommended)": "（推荐）",
     Change: "更改",
     Done: "完成",
@@ -2908,9 +3359,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "别名",
     "Claim Rewards": "领取奖励",
     Commission: "佣金率",
-    "Commission (bps)": "佣金率（bps）",
-    "Commission must be a whole number from 0 to 10000.":
-      "佣金率必须是 0 到 10000 之间的整数。",
+    "Commission (%)": "佣金率（%）",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "请输入 0% 至 100% 的佣金率，最多保留两位小数。",
     "Connection, account, and validator are required.":
       "请连接网络并选择钱包账户和验证器。",
     "Connection, account, dataspace, and validator are required.":
@@ -2970,6 +3421,20 @@ const MODERN_TRANSLATIONS = {
       "{label} · {lanes} 个执行通道 · {validators} 个验证器",
   },
   "zh-TW": {
+    "NPoS validators": "NPoS 驗證器",
+    Pending: "待處理",
+    "Stake and fees exceed your available XOR.":
+      "質押金額與手續費合計超過您的可用 XOR 餘額。",
+    "Validator terms changed. Refresh and review the new terms.":
+      "驗證器的條款已變更。請重新整理並查看新條款。",
+    Search: "搜尋",
+    "NPoS · Lane #{lane}": "NPoS · 執行通道 {lane}",
+    "Not accepting stake": "不接受質押",
+    "Accepting stake": "接受質押",
+    "No matching validators.": "找不到符合條件的驗證器。",
+    "Awaiting readiness": "等待就緒確認",
+    "Use up to 9 decimal places.": "最多可輸入 9 位小數。",
+    "NPoS staking requires public lane 0.": "NPoS 質押需要公開執行通道 0。",
     "(recommended)": "（建議）",
     Change: "變更",
     Done: "完成",
@@ -2999,9 +3464,9 @@ const MODERN_TRANSLATIONS = {
     Alias: "別名",
     "Claim Rewards": "領取獎勵",
     Commission: "佣金率",
-    "Commission (bps)": "佣金率（bps）",
-    "Commission must be a whole number from 0 to 10000.":
-      "佣金率必須為 0 到 10000 之間的整數。",
+    "Commission (%)": "佣金率（%）",
+    "Enter a commission from 0% to 100% with up to two decimal places.":
+      "請輸入 0% 至 100% 的佣金率，最多保留兩位小數。",
     "Connection, account, and validator are required.":
       "請連線至網路並選擇錢包帳戶和驗證器。",
     "Connection, account, dataspace, and validator are required.":
@@ -3062,11 +3527,24 @@ const MODERN_TRANSLATIONS = {
   },
 } satisfies Record<ModernLocale, StakingModernTable>;
 
+// Use the existing historical vocabulary and an explicit fractional unit
+// for modern decimal precision. Keep the protocol and basis-point unit intact.
+const stakingGlosses: Partial<Record<StakingUxKey, string>> = {
+  "Stake and fees exceed your available XOR.":
+    "Stake and fees greater than available XOR.",
+  "Validator terms changed. Refresh and review the new terms.":
+    "Validator fee changed. Refresh and review.",
+  "Awaiting readiness": "Waiting for ready",
+  "No matching validators.": "No validator found.",
+  "Use up to 9 decimal places.": "Maximum 9 · unit 0.000000001",
+  "NPoS staking requires public lane 0.": "NPoS staking public lane 0 only.",
+};
+
 const historicalTable = (locale: "egy-Egyp" | "akk-Xsux"): StakingUxTable =>
   Object.fromEntries(
     STAKING_UX_TRANSLATION_KEYS.map((key) => [
       key,
-      composeHistoricalTranslation(locale, key),
+      composeHistoricalTranslation(locale, stakingGlosses[key] ?? key),
     ]),
   ) as StakingUxTable;
 

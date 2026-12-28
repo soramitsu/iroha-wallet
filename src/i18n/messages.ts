@@ -41,6 +41,8 @@ import { WALLET_UX_TRANSLATIONS } from "@/i18n/walletUxTranslations";
 import { KAIGI_UX_TRANSLATIONS } from "@/i18n/kaigiUxTranslations";
 import { ONBOARDING_UX_TRANSLATIONS } from "@/i18n/onboardingUxTranslations";
 import { NAVIGATION_UX_TRANSLATIONS } from "@/i18n/navigationUxTranslations";
+import { DECISION_TRANSLATIONS } from "@/i18n/decisionTranslations";
+import { CIVIC_TRANSLATIONS } from "@/i18n/civicTranslations";
 import { STAKING_UX_TRANSLATIONS } from "@/i18n/stakingUxTranslations";
 import { SHARED_TERM_CORRECTIONS } from "@/i18n/sharedTermCorrections";
 import { JAPANESE_WALLET_EDITORIAL } from "@/i18n/japaneseWalletEditorial";
@@ -1228,7 +1230,7 @@ const SHARED_ENGLISH_FALLBACK_TRANSLATIONS: TranslationTable = {
   "Fees / rewards pending": "Fees / rewards pending",
   "Consensus peer ID": "Consensus peer ID",
   "Validator endpoint": "Validator endpoint",
-  "Commission (bps)": "Commission (bps)",
+  "Commission (%)": "Commission (%)",
   "Self stake (XOR)": "Self stake (XOR)",
   "Validator registration payload": "Validator registration payload",
   "Select my validator": "Select my validator",
@@ -1239,8 +1241,8 @@ const SHARED_ENGLISH_FALLBACK_TRANSLATIONS: TranslationTable = {
   "Claimable amount": "Claimable amount",
   "Last claimed": "Last claimed",
   "{value}%": "{value}%",
-  "Commission must be a whole number from 0 to 10000.":
-    "Commission must be a whole number from 0 to 10000.",
+  "Enter a commission from 0% to 100% with up to two decimal places.":
+    "Enter a commission from 0% to 100% with up to two decimal places.",
   "Validator registration submitted: {hash}":
     "Validator registration submitted: {hash}",
   "Bond finalized in block {block}: {hash}":
@@ -2972,7 +2974,6 @@ const EN_TRANSLATIONS: TranslationTable = {
     "Metrics unavailable. Check the network.",
   "Account Setup": "Create Wallet",
   Session: "Advanced",
-  Parliament: "Governance",
   Explorer: "Explore",
   "Create and save your TAIRA wallet": "Create wallet",
   "Generate keys, recovery phrase, Connect pairing":
@@ -3774,7 +3775,7 @@ const PARAMETER_SAFE_IDENTITY_OVERRIDE_TABLES = Object.fromEntries(
 ) as Record<SupportedLocale, TranslationTable>;
 
 const DIRECT_TABLES = Object.fromEntries(
-  SUPPORTED_LOCALES.map((locale) => [
+  SUPPORTED_LOCALES.map((locale): [SupportedLocale, TranslationTable] => [
     locale,
     {
       ...PARAMETER_SAFE_BASE_TABLES[locale],
@@ -3788,9 +3789,11 @@ const DIRECT_TABLES = Object.fromEntries(
       ...(locale === "en-US" ? {} : ONBOARDING_UX_TRANSLATIONS[locale]),
       ...(locale === "en-US" ? {} : NAVIGATION_UX_TRANSLATIONS[locale]),
       ...(locale === "en-US" ? {} : STAKING_UX_TRANSLATIONS[locale]),
+      ...(locale === "en-US" ? {} : CIVIC_TRANSLATIONS[locale]),
       ...(locale === "en-US" ? {} : SHARED_TERM_CORRECTIONS[locale]),
       ...(locale === "ja-JP" ? JAPANESE_WALLET_EDITORIAL : {}),
       ...SCCP_READ_TRANSLATIONS[locale],
+      ...DECISION_TRANSLATIONS[locale],
     },
   ]),
 ) as Record<SupportedLocale, TranslationTable>;

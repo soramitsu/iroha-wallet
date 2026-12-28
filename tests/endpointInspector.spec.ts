@@ -225,9 +225,9 @@ describe("endpoint inspector", () => {
       assertEndpointFeatureOperationSupported(
         inspection,
         "governanceWrites",
-        "POST /v1/gov/parliament/attempts/draft",
+        "GET /v1/gov/referenda",
       ),
-    ).toThrow(/attempts/u);
+    ).toThrow(/referenda/u);
   });
 
   it("reports an unreadable operation inventory independently of a matched identity", async () => {
@@ -244,23 +244,85 @@ describe("endpoint inspector", () => {
     ).toThrow(/inventory is unavailable/);
   });
 
-  it("blocks a governance draft advertised without its quote or finality operations", async () => {
-    const inspection = await assertEndpointWriteAuthorized(network, {
-      fetchImpl: routeFetch({
-        "/v1/accounts/capabilities": jsonResponse(accountCapabilities()),
-        "/v1/explorer/blocks/1": jsonResponse(genesis),
-        "/openapi.json": jsonResponse({
-          paths: { "/v1/gov/parliament/attempts/draft": { post: {} } },
+  it.each([
+    [
+      "governanceWrites",
+      [
+        "/v1/gov/capabilities",
+        "/v1/gov/citizenship/release",
+        "/v1/gov/parliament/attempts",
+        "/v1/gov/referenda",
+      ],
+    ],
+    [
+      "courtWrites",
+      [
+        "/v1/gov/court/disputes",
+        "/v1/gov/escrows",
+        "/v1/gov/escrows/{escrow_id}",
+      ],
+    ],
+  ] as const)(
+    "offers %s only with every read, quote and finality operation",
+    async (feature, reads) => {
+      const operations = [
+        ...reads.map((route) => ["get", route] as const),
+        ["post", "/v1/fees/quote"],
+        ["post", "/v1/pipeline/transactions"],
+        ["get", "/v1/pipeline/transactions/status"],
+        ["get", "/v1/explorer/transactions/{hash}"],
+        ["get", "/v1/explorer/blocks/{identifier}"],
+      ] as const;
+      for (const omitted of [null, ...operations]) {
+        const inspection = await assertEndpointWriteAuthorized(network, {
+          fetchImpl: routeFetch({
+            "/v1/accounts/capabilities": jsonResponse(accountCapabilities()),
+            "/v1/explorer/blocks/1": jsonResponse(genesis),
+            "/openapi.json": jsonResponse({
+              paths: Object.fromEntries(
+                operations
+                  .filter((operation) => operation !== omitted)
+                  .map(([method, route]) => [route, { [method]: {} }]),
+              ),
+            }),
+          }),
+        });
+        expect(inspection.features[feature].supported, String(omitted)).toBe(
+          omitted === null,
+        );
+      }
+    },
+  );
+
+  it("requires validator lookup, plan preparation, fees, submission and finality for staking", async () => {
+    const operations = [
+      ["get", "/v1/nexus/public-lanes/{lane_id}/validators"],
+      ["get", "/v1/nexus/public-lanes/{lane_id}/stake"],
+      ["post", "/v1/nexus/staking/prepare"],
+      ["post", "/v1/fees/quote"],
+      ["post", "/v1/pipeline/transactions"],
+      ["get", "/v1/pipeline/transactions/status"],
+      ["get", "/v1/explorer/transactions/{hash}"],
+      ["get", "/v1/explorer/blocks/{identifier}"],
+    ] as const;
+    for (const omitted of [null, ...operations]) {
+      const inspection = await assertEndpointWriteAuthorized(network, {
+        fetchImpl: routeFetch({
+          "/v1/accounts/capabilities": jsonResponse(accountCapabilities()),
+          "/v1/explorer/blocks/1": jsonResponse(genesis),
+          "/openapi.json": jsonResponse({
+            paths: Object.fromEntries(
+              operations
+                .filter((op) => op !== omitted)
+                .map(([method, path]) => [path, { [method]: {} }]),
+            ),
+          }),
         }),
-      }),
-    });
-    expect(() =>
-      assertEndpointFeatureOperationSupported(
-        inspection,
-        "governanceWrites",
-        "POST /v1/gov/parliament/attempts/draft",
-      ),
-    ).toThrow(/endpoint_feature_operation_unsupported/);
+      });
+      expect(inspection.features.stakingWrites.supported).toBe(
+        omitted === null,
+      );
+    }
   });
 
   it("requires the subscription draft, quote, submission, detail and finality routes for a pause", async () => {

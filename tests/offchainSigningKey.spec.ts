@@ -564,88 +564,130 @@ describe("preload raw-signing wiring", () => {
     return preload.slice(start, end);
   };
 
-  it("reads the signing key through the transport-bounded lookup on the verified context", () => {
-    const lookup = between(
-      "const fetchIrohaConnectAccountSigningKey = (",
-      "const resolveIrohaConnectOffchainSigningMaterial = async",
+  it("checks the endpoint publicly and keeps every Connect key use out of preload", () => {
+    const connect = between(
+      "const assertIrohaConnectWalletContext = async",
+      "const api: IrohaBridge = {",
     );
-    // The boundary verifies the context before every call (see
-    // irohaConnectBoundary.spec.ts); the canonical origin and account are
-    // re-normalized, and the bounded lookup makes the only request.
-    expect(lookup).toContain("verifiedContext: IrohaConnectWalletContext");
-    expect(lookup).toContain("fetchRegisteredAccountSigningKey({");
-    expect(lookup).toContain(
-      "toriiUrl: normalizeBaseUrl(verifiedContext.toriiUrl)",
+    // The context check compares public endpoint evidence: no vault read and
+    // no signed request.
+    for (const [start, end] of [
+      [
+        "const assertIrohaConnectWalletContext = async",
+        "const irohaConnectSigners = createIrohaConnectSigners({",
+      ],
+      ["const assertWriteConnectionMatchesEndpoint = async", "\n};\n"],
+    ] as const) {
+      const check = between(start, end);
+      expect(check).not.toContain("SigningMaterial");
+      expect(check).not.toContain("canonicalAuth");
+      expect(check).not.toContain("SignedToriiRequest");
+    }
+    // The signers run their key operations in main and read the signing key
+    // through the transport-bounded public lookup.
+    expect(connect).toContain(
+      "ipcRenderer.invoke(IROHA_CONNECT_KEY_OPERATION_CHANNEL, request)",
     );
-    expect(lookup).toContain("normalizeCanonicalAccountIdLiteral(");
-    // No second, differently bounded transport, vault access or signature.
-    expect(lookup).not.toContain("fetchGetResponse(");
-    expect(lookup).not.toContain("nodeFetch(");
-    expect(lookup).not.toContain("resolveSigningMaterial(");
-    expect(lookup).not.toContain("canonicalToriiJsonRequest(");
-  });
-
-  it("requires the approved context exactly before any vault access in every signer", () => {
-    const exactContext = between(
-      "const assertApprovedIrohaConnectSigningContext = async",
-      "const signExactIrohaConnectMessage = async",
+    expect(connect).toContain("IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL");
+    expect(connect).toContain(
+      "fetchAccountSigningKey: fetchRegisteredAccountSigningKey",
     );
-    expect(exactContext).toContain("requireSameIrohaConnectWalletContext(");
-    expect(exactContext).toContain(
-      "await assertIrohaConnectWalletContext(approvedContext)",
-    );
-
-    const signers = [
-      between(
-        "const signExactIrohaConnectMessage = async",
-        "const fetchIrohaConnectAccountSigningKey = (",
-      ),
-      between(
-        "const resolveIrohaConnectOffchainSigningMaterial = async",
-        "const resolveIrohaConnectWalletSigningPublicKey = async",
-      ),
-    ];
-    for (const signer of signers) {
-      const exact = signer.indexOf(
-        "await assertApprovedIrohaConnectSigningContext(context)",
-      );
-      const vault = signer.indexOf("resolveSigningMaterial({");
-      expect(exact).toBeGreaterThanOrEqual(0);
-      expect(vault).toBeGreaterThan(exact);
-      // Signing uses the approved context, never a re-observed one.
-      expect(signer).toContain("accountId: approvedContext.accountId");
-      expect(signer).not.toContain("verifiedContext");
-      expect(signer).not.toContain("assertIrohaConnectWalletContext(");
+    expect(connect).toContain("...irohaConnectSigners,");
+    // No vault read, private key or in-process signature for Connect.
+    for (const forbidden of [
+      "resolveSigningMaterial(",
+      "resolveOptionalSigningMaterial(",
+      "getAccountSecretMaterialFromVault(",
+      "withPrivateKeyBuffer",
+      "privateKeyHex",
+      "signConnectRawRequestV1(",
+      "walletOffchainSigningPublicKeyHexV1(",
+      "sign(Buffer",
+    ]) {
+      expect(connect).not.toContain(forbidden);
     }
   });
 
-  it("derives and uses the signing key only inside wiped private-key scopes", () => {
-    const signer = between(
-      "const resolveIrohaConnectOffchainSigningMaterial = async",
-      "const irohaConnectBoundary =",
+  it("keeps the preload signer module free of private-key material", () => {
+    const signers = readFileSync(
+      resolve(process.cwd(), "electron/irohaConnectSigners.ts"),
+      "utf8",
     );
-    expect(signer.match(/withPrivateKeyBuffer\(/gu)).toHaveLength(2);
-    expect(signer).toContain("walletOffchainSigningPublicKeyHexV1({");
-    expect(signer).toContain("signConnectRawRequestV1({");
+    for (const forbidden of [
+      "privateKey",
+      "secureVault",
+      "vault:",
+      "@iroha/iroha-js/crypto",
+      "signConnectRawRequestV1",
+      "walletOffchainSigningPublicKeyHexV1",
+    ]) {
+      expect(signers).not.toContain(forbidden);
+    }
     // The envelope binds the approved session's NetworkId and account.
-    expect(signer).toContain("networkId: approvedContext.networkId");
-    expect(signer).toContain("networkPrefix: approvedContext.networkPrefix");
-    expect(signer).not.toContain("verifiedContext");
-    // Raw bytes never reach the controller-key signer.
-    expect(signer).not.toContain("signExactIrohaConnectMessage(");
-    expect(signer).not.toContain("privateKeyHex:");
+    expect(signers).toContain("networkId: approved.networkId");
+    expect(signers).toContain("accountId: approved.accountId");
+    expect(signers).toContain("requireSameIrohaConnectWalletContext(");
+  });
 
-    const wiring = between(
-      "const irohaConnectBoundary = new IrohaConnectBoundary({",
-      "const api: IrohaBridge = {",
+  it("serves IrohaConnect key operations only to the trusted wallet frame", () => {
+    const main = readFileSync(
+      resolve(process.cwd(), "electron/main.ts"),
+      "utf8",
     );
-    expect(wiring).toContain("sign: signExactIrohaConnectMessage,");
-    expect(wiring).toContain(
-      "resolveAccountSigningKey: fetchIrohaConnectAccountSigningKey,",
+    const sliceBetween = (startMarker: string, endMarker: string) => {
+      const start = main.indexOf(startMarker);
+      const end = main.indexOf(endMarker, start + 1);
+      expect(start, `missing ${startMarker}`).toBeGreaterThanOrEqual(0);
+      expect(end, `missing ${endMarker}`).toBeGreaterThan(start);
+      return main.slice(start, end);
+    };
+    const handlers = sliceBetween(
+      "const registerIrohaConnectKeyOperationHandlers = () => {",
+      "const registerIrohaConnectConfirmationHandler = () => {",
     );
-    expect(wiring).toContain(
-      "walletSigningPublicKey: resolveIrohaConnectWalletSigningPublicKey,",
+    expect(handlers).toMatch(
+      /handleTrustedIpc\(\s*IROHA_CONNECT_KEY_OPERATION_CHANNEL,\s*\(_event, input\) =>\s*irohaConnectKeyOperations\.run\(input\)/u,
     );
-    expect(wiring).toContain("signRaw: signIrohaConnectRawRequest,");
+    expect(handlers).toMatch(
+      /handleTrustedIpc\(\s*IROHA_CONNECT_KEY_OPERATION_CANCEL_CHANNEL,\s*\(_event, input\) =>\s*irohaConnectKeyOperations\.cancel\(input\)/u,
+    );
+    expect(handlers).not.toContain("ipcMain.handle(");
+    expect(main).toContain("registerIrohaConnectKeyOperationHandlers();");
+    // The trusted-IPC helper checks the sender frame before the handler.
+    const trusted = sliceBetween(
+      "const handleTrustedIpc = (",
+      "const registerVpnHandlers = () => {",
+    );
+    const check = trusted.indexOf("assertTrustedMainFrameIpcEvent(event)");
+    const call = trusted.indexOf("return handler(event, ...args)");
+    expect(check).toBeGreaterThanOrEqual(0);
+    expect(call).toBeGreaterThan(check);
+    // Approve in the native dialog records the one key use it covers, and a
+    // navigating, crashed or closed window revokes every approval.
+    const confirmation = sliceBetween(
+      "const registerIrohaConnectConfirmationHandler = () => {",
+      "const registerSoraCloudLeaseJoinConfirmationHandler",
+    );
+    const validated = confirmation.indexOf("isIrohaConnectConfirmation(input)");
+    const epoch = confirmation.indexOf(
+      "const approvalEpoch = irohaConnectKeyOperations.approvalEpoch;",
+    );
+    const dialog = confirmation.indexOf("dialog.showMessageBox(");
+    const recorded = confirmation.indexOf(
+      "irohaConnectKeyOperations.recordApproval(input, approvalEpoch);",
+    );
+    expect(validated).toBeGreaterThanOrEqual(0);
+    // The epoch is read before the dialog opens and checked when it returns.
+    expect(epoch).toBeGreaterThan(validated);
+    expect(dialog).toBeGreaterThan(epoch);
+    expect(recorded).toBeGreaterThan(dialog);
+    for (const event of [
+      '"did-start-navigation"',
+      '"render-process-gone"',
+      '"destroyed"',
+    ]) {
+      expect(main).toContain(`window.webContents.on(${event}`);
+    }
+    expect(main).toContain("irohaConnectKeyOperations.revokeAll()");
   });
 });

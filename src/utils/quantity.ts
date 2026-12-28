@@ -30,6 +30,24 @@ export const compareCanonicalQuantities = (
   return 0;
 };
 
+/** Exact `left - right` as a canonical literal, or null when it is negative. */
+export const subtractCanonicalQuantities = (
+  left: CanonicalQuantity,
+  right: CanonicalQuantity,
+): string | null => {
+  const scale = Math.max(left.scale, right.scale);
+  const mantissa =
+    left.mantissa * 10n ** BigInt(scale - left.scale) -
+    right.mantissa * 10n ** BigInt(scale - right.scale);
+  if (mantissa < 0n) return null;
+  if (scale === 0) return mantissa.toString();
+  const digits = mantissa.toString().padStart(scale + 1, "0");
+  return `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(
+    /\.?0+$/u,
+    "",
+  );
+};
+
 /** Localize display only; never round or rewrite a signing-bound quantity. */
 export const formatDisplayQuantity = (
   literal: string,

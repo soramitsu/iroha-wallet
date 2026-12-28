@@ -1,18 +1,39 @@
 <template>
   <div class="staking-shell npos-workspace">
+    <RouteHeaderAction v-if="!npos">
+      <AppButton
+        to="/staking/validators"
+        variant="secondary"
+        :disabled="isActionBusy"
+        >{{ t("NPoS validators") }}</AppButton
+      >
+    </RouteHeaderAction>
     <RouteHeaderAction>
       <AppButton
         variant="secondary"
-        :disabled="loadingBootstrap"
+        :disabled="loadingBootstrap || isActionBusy"
         @click="refresh"
       >
         {{ loadingBootstrap ? t("Refreshing…") : t("Refresh") }}
       </AppButton>
     </RouteHeaderAction>
 
-    <div class="staking-overview">
+    <div class="staking-overview" :class="{ 'directory-layout': npos }">
+      <section
+        v-if="npos"
+        class="staking-command-card directory-panel"
+        aria-labelledby="validators-heading"
+      >
+        <ValidatorList
+          v-bind="listProps"
+          :key="listKey"
+          @select="selectValidator"
+        />
+      </section>
       <section class="staking-command-card" aria-labelledby="staking-heading">
-        <h2 id="staking-heading" class="sr-only">{{ t("Stake XOR") }}</h2>
+        <h2 id="staking-heading" tabindex="-1" :class="{ 'sr-only': !npos }">
+          {{ t("Stake XOR") }}
+        </h2>
         <p
           v-if="!stakingWritesSupported"
           class="message error staking-write-prerequisite"
@@ -21,23 +42,41 @@
           {{ stakingWritePrerequisite }}
         </p>
 
+        <div v-if="npos && selectedValidatorRecord" class="selected-identity">
+          <div class="staking-section-heading">
+            <strong>{{ t("Selected validator") }}</strong>
+            <span
+              class="status-pill"
+              :class="validatorStatusClass(selectedValidatorRecord)"
+              >{{ validatorStatusLabel(selectedValidatorRecord) }}</span
+            >
+          </div>
+          <span class="mono">{{ selectedValidator }}</span>
+          <details>
+            <summary>{{ t("Peer ID") }}</summary>
+            <span class="mono">{{ selectedValidatorRecord.peer_id }}</span>
+          </details>
+        </div>
         <div id="staking-panel-bond" class="stake-form">
           <div class="amount-field-row">
             <label class="stake-amount-field">
               {{ t("Amount (XOR)") }}
               <input
                 v-model.trim="bondAmount"
+                :disabled="isActionBusy"
+                :placeholder="t('0')"
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
                 aria-describedby="staking-available-balance"
+                @input="useMaximum = false"
               />
             </label>
             <button
               class="ghost amount-max"
               type="button"
-              :disabled="!hasBondableBalance"
-              @click="bondAmount = stakeTokenBalance"
+              :disabled="!canBond || isActionBusy"
+              @click="fillMaximum"
             >
               {{ t("Max") }}
             </button>
@@ -50,35 +89,42 @@
             <span>{{ t("Available to stake") }}</span>
             <strong>{{ stakeTokenBalanceLabel }}</strong>
           </p>
+          <dl v-if="selectedTerms" class="terms-line">
+            <div>
+              <dt>{{ t("Commission") }}</dt>
+              <dd>{{ formatValidatorCommission(selectedValidatorRecord!) }}</dd>
+            </div>
+          </dl>
+          <p
+            v-if="selectedValidatorRecord && !selectedAcceptsStake"
+            class="helper"
+            data-testid="staking-closed"
+          >
+            {{ t("Not accepting stake") }}
+          </p>
           <div class="staking-action-footer">
-            <p class="transaction-fee-note">
-              <span>{{ t("Fee") }}</span>
-              <strong>{{
-                formatTransactionFee(
-                  transactionFeeHintForEndpoint(session.connection.toriiUrl),
-                  t,
-                )
-              }}</strong>
-            </p>
+            <span class="helper"
+              >{{ t("Lane") }}
+              {{ laneId === null ? t("—") : `#${laneId}` }}</span
+            >
             <button
               type="button"
               class="stake-submit"
               data-ui-primary-action
-              :disabled="
-                !stakingWritesSupported ||
-                !canSubmit ||
-                !hasBondableBalance ||
-                isActionBusy
-              "
+              :disabled="!canBond || isActionBusy"
               @click="handleBond"
             >
-              {{ actionBusy === "bond" ? t("Submitting…") : t("Stake XOR") }}
+              {{
+                actionBusy === "bond"
+                  ? t("Reviewing request...")
+                  : t("Stake XOR")
+              }}
             </button>
           </div>
         </div>
 
         <div class="stake-validator">
-          <p class="stake-validator-line">
+          <p v-if="!npos" class="stake-validator-line">
             <span
               id="staking-validator-summary"
               class="stake-validator-summary"
@@ -91,12 +137,7 @@
                 >{{ selectedValidatorLabel }}</strong
               >
               <span
-                v-if="selectedValidatorIsRecommended"
-                class="stake-validator-note"
-                >{{ t("(recommended)") }}</span
-              >
-              <span
-                v-else-if="
+                v-if="
                   selectedValidatorRecord &&
                   selectedValidatorRecord.status.type !== 'Active'
                 "
@@ -111,6 +152,7 @@
               class="stake-validator-change"
               data-testid="staking-change-validator"
               aria-controls="staking-validator-chooser"
+              :disabled="isActionBusy"
               aria-describedby="staking-validator-summary"
               :aria-expanded="validatorChooserOpen ? 'true' : 'false'"
               @click="validatorChooserOpen = !validatorChooserOpen"
@@ -120,11 +162,11 @@
           </p>
 
           <div
-            v-show="validatorChooserOpen"
+            v-show="npos || validatorChooserOpen"
             id="staking-validator-chooser"
             class="stake-validator-chooser"
           >
-            <div class="staking-context-card">
+            <div v-if="!npos" class="staking-context-card">
               <div class="staking-context-control">
                 <label for="staking-group-select">
                   {{ t("Staking group") }}
@@ -132,7 +174,9 @@
                 <select
                   id="staking-group-select"
                   v-model="selectedDataspaceId"
-                  :disabled="loadingBootstrap || !dataspaceOptions.length"
+                  :disabled="
+                    loadingBootstrap || isActionBusy || !dataspaceOptions.length
+                  "
                   @change="handleDataspaceChange"
                 >
                   <option
@@ -140,110 +184,54 @@
                     :key="option.dataspaceId"
                     :value="option.dataspaceId"
                   >
-                    {{
-                      t(
-                        "{label} · {lanes} lane(s) · {validators} validator(s)",
-                        {
-                          label: t("Dataspace {id}", {
-                            id: option.dataspaceId,
-                          }),
-                          lanes: option.lanes.length,
-                          validators: option.totalValidators,
-                        },
-                      )
-                    }}
+                    {{ t("Dataspace {id}", { id: option.dataspaceId }) }}
                   </option>
                 </select>
               </div>
-              <div class="staking-context-facts">
-                <div class="kv">
-                  <span class="kv-label">{{ t("Lane") }}</span>
-                  <span class="kv-value">{{
-                    laneContext ? `#${laneContext.laneId}` : t("—")
-                  }}</span>
-                </div>
-                <div class="kv">
-                  <span class="kv-label">{{ t("Active validators") }}</span>
-                  <span class="kv-value">{{ activeValidatorCountLabel }}</span>
-                </div>
+              <div class="staking-context-control">
+                <label for="staking-lane">{{ t("Lane") }}</label>
+                <select
+                  id="staking-lane"
+                  v-model="selectedLaneId"
+                  :disabled="
+                    loadingBootstrap || isActionBusy || !laneOptions.length
+                  "
+                  @change="loadLaneData"
+                >
+                  <option
+                    v-for="lane in laneOptions"
+                    :key="lane.laneId"
+                    :value="lane.laneId"
+                  >
+                    #{{ lane.laneId }} · {{ lane.alias }}
+                  </option>
+                </select>
               </div>
             </div>
-
-            <header class="staking-section-heading">
-              <h3 id="validators-heading">{{ t("Validators") }}</h3>
-              <span class="staking-count" aria-hidden="true">{{
-                validatorCountLabel
-              }}</span>
-            </header>
-            <template v-if="validators.length">
-              <div
-                id="staking-validator-list"
-                class="validator-list"
-                role="listbox"
-                aria-labelledby="validators-heading"
-              >
-                <button
-                  v-for="entry in visibleValidators"
-                  :key="entry.validator"
-                  type="button"
-                  class="validator-row"
-                  role="option"
-                  :aria-selected="entry.validator === selectedValidator"
-                  :class="{ selected: entry.validator === selectedValidator }"
-                  :disabled="loadingLaneData"
-                  @click="selectValidator(entry.validator)"
-                >
-                  <span class="validator-row-main">
-                    <strong class="mono">{{ entry.validator }}</strong>
-                    <span class="validator-peer mono">
-                      {{ entry.peer_id || t("Peer id unavailable") }}
-                    </span>
-                  </span>
-                  <span class="validator-row-data">
-                    <span
-                      class="status-pill"
-                      :class="validatorStatusClass(entry)"
-                    >
-                      {{ validatorStatusLabel(entry) }}
-                    </span>
-                    <span>
-                      <small>{{ t("Total stake") }}</small>
-                      {{ entry.total_stake }} {{ stakeTokenSymbol }}
-                    </span>
-                    <span>
-                      <small>{{ t("Commission") }}</small>
-                      {{ formatValidatorCommission(entry) }}
-                    </span>
-                  </span>
-                </button>
-              </div>
-              <div v-if="hasMoreValidators" class="staking-list-actions">
-                <AppButton
-                  variant="secondary"
-                  data-testid="load-more-validators"
-                  aria-controls="staking-validator-list"
-                  @click="showMoreValidators"
-                >
-                  {{ t("Load more") }}
-                </AppButton>
-              </div>
-            </template>
-            <p
-              v-else-if="validatorsReadState === 'available'"
-              class="staking-empty"
-            >
-              {{ t("No validators found for this lane.") }}
-            </p>
-            <p v-else class="staking-empty">{{ t("Unavailable") }}</p>
-
+            <ValidatorList
+              v-if="!npos"
+              v-bind="listProps"
+              :key="listKey"
+              @select="selectValidator"
+            />
             <template v-if="selectedValidatorRecord">
-              <h4 class="validator-inspector-heading">
+              <h4 v-if="!npos" class="validator-inspector-heading">
                 {{ t("Selected validator") }}
               </h4>
               <dl
                 class="validator-inspector-facts"
                 data-testid="staking-selected-validator-facts"
               >
+                <div
+                  v-if="readValidatorEndpoint(selectedValidatorRecord.metadata)"
+                >
+                  <dt>{{ t("Validator endpoint") }}</dt>
+                  <dd class="mono">
+                    {{
+                      readValidatorEndpoint(selectedValidatorRecord.metadata)
+                    }}
+                  </dd>
+                </div>
                 <div>
                   <dt>{{ t("Staked with this validator") }}</dt>
                   <dd>{{ selectedBondedStakeLabel }}</dd>
@@ -266,16 +254,6 @@
                   <dd>
                     {{
                       validatorNominatorCount(selectedValidatorRecord.validator)
-                    }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{{ t("Last reward") }}</dt>
-                  <dd>
-                    {{
-                      formatRewardEpoch(
-                        selectedValidatorRecord.last_reward_epoch,
-                      )
                     }}
                   </dd>
                 </div>
@@ -312,7 +290,11 @@
           >
             {{ validatorsError }}
           </p>
-          <p v-if="errorMessage" class="message error" role="alert">
+          <p
+            v-if="errorMessage && !operatorError"
+            class="message error"
+            role="alert"
+          >
             {{ errorMessage }}
           </p>
           <p v-if="actionMessage" class="message success">
@@ -322,6 +304,9 @@
       </section>
 
       <section
+        id="staking-rewards"
+        ref="rewardsSection"
+        tabindex="-1"
         class="staking-summary-card"
         aria-labelledby="staking-summary-heading"
       >
@@ -336,8 +321,8 @@
             <dd>{{ pendingRewardTotalLabel }}</dd>
           </div>
           <div class="staking-stat">
-            <dt>{{ t("APY estimate") }}</dt>
-            <dd>{{ rewardApyLabel }}</dd>
+            <dt>{{ t("Claimable amount") }}</dt>
+            <dd>{{ claimableRewardLabel }}</dd>
           </div>
         </dl>
         <p
@@ -367,39 +352,28 @@
             {{ rewardsError }}
           </p>
           <div class="staking-action-footer">
-            <p class="transaction-fee-note">
-              <span>{{ t("Fee") }}</span>
-              <strong>{{
-                formatTransactionFee(
-                  transactionFeeHintForEndpoint(session.connection.toriiUrl),
-                  t,
-                )
-              }}</strong>
-            </p>
             <button
               type="button"
               class="secondary"
               data-ui-primary-action
               :disabled="
                 !stakingWritesSupported ||
-                !canSubmit ||
+                !hasActiveLaneContext ||
                 !hasClaimableRewards ||
                 isActionBusy
               "
               @click="handleClaimRewards"
             >
               {{
-                actionBusy === "claim" ? t("Submitting…") : t("Claim Rewards")
+                actionBusy === "claim_rewards"
+                  ? t("Reviewing request...")
+                  : t("Claim Rewards")
               }}
             </button>
           </div>
           <details class="technical-details compact staking-reward-details">
             <summary>{{ t("Reward details") }}</summary>
             <div class="staking-reward-details-body">
-              <div class="kv">
-                <span class="kv-label">{{ t("Observed reward epochs") }}</span>
-                <span class="kv-value">{{ rewardEpochSpanLabel }}</span>
-              </div>
               <div
                 v-if="rewardsForAccount.length"
                 class="table-wrap rewards-table-wrap"
@@ -409,19 +383,19 @@
                     <tr>
                       <th>{{ t("Asset") }}</th>
                       <th>{{ t("Amount") }}</th>
-                      <th>{{ t("Last claimed") }}</th>
-                      <th>{{ t("Through Epoch") }}</th>
+                      <th>{{ t("Status") }}</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr
                       v-for="reward in rewardsForAccount"
-                      :key="`${reward.asset}:${reward.pending_through_epoch}`"
+                      :key="`${reward.lifecycle_seal}:${reward.beneficiary_id}:${reward.expected_claim_sequence}`"
                     >
                       <td>{{ reward.asset }}</td>
                       <td>{{ reward.amount }}</td>
-                      <td>{{ reward.last_claimed_epoch }}</td>
-                      <td>{{ reward.pending_through_epoch }}</td>
+                      <td>
+                        {{ reward.claimable ? t("Ready") : t("Pending") }}
+                      </td>
                     </tr>
                   </tbody>
                 </table>
@@ -446,7 +420,10 @@
           </h3>
           <label class="finalize-select">
             {{ t("Unstake request") }}
-            <select v-model="selectedFinalizeRequestId">
+            <select
+              v-model="selectedFinalizeRequestId"
+              :disabled="isActionBusy"
+            >
               <option
                 v-for="request in pendingUnbonds"
                 :key="request.request_id"
@@ -459,15 +436,6 @@
             </select>
           </label>
           <div class="staking-action-footer">
-            <p class="transaction-fee-note">
-              <span>{{ t("Fee") }}</span>
-              <strong>{{
-                formatTransactionFee(
-                  transactionFeeHintForEndpoint(session.connection.toriiUrl),
-                  t,
-                )
-              }}</strong>
-            </p>
             <button
               type="button"
               :disabled="
@@ -479,7 +447,11 @@
               "
               @click="handleFinalizeUnbond"
             >
-              {{ actionBusy === "finalize" ? t("Submitting…") : t("Withdraw") }}
+              {{
+                actionBusy === "finalize_unbond"
+                  ? t("Reviewing request...")
+                  : t("Withdraw")
+              }}
             </button>
           </div>
         </section>
@@ -532,7 +504,7 @@
             }}</span>
           </div>
           <div class="kv">
-            <span class="kv-label">{{ t("Delegated stake") }}</span>
+            <span class="kv-label">{{ t("Total stake") }}</span>
             <span class="kv-value"
               >{{ selfValidatorRecord.total_stake }}
               {{ stakeTokenSymbol }}</span
@@ -544,7 +516,7 @@
           </div>
         </div>
 
-        <div class="operator-detail-grid">
+        <div v-if="!selfValidatorRecord" class="operator-detail-grid">
           <div class="operator-form-grid">
             <label>
               {{ t("Consensus peer ID") }}
@@ -555,11 +527,12 @@
               <input v-model.trim="operatorEndpoint" type="text" />
             </label>
             <label>
-              {{ t("Commission (bps)") }}
+              {{ t("Commission (%)") }}
               <input
-                v-model.trim="operatorCommissionBps"
+                v-model.trim="operatorCommissionPercent"
+                :placeholder="t('Not accepting stake')"
                 type="text"
-                inputmode="numeric"
+                inputmode="decimal"
               />
             </label>
             <label>
@@ -572,14 +545,6 @@
             </label>
           </div>
           <div class="staking-network-details">
-            <label>
-              {{ t("Reward epoch duration (hours)") }}
-              <input
-                v-model.trim="epochDurationHours"
-                type="text"
-                inputmode="decimal"
-              />
-            </label>
             <div class="kv">
               <span class="kv-label">{{ t("Alias") }}</span>
               <span class="kv-value">{{ laneContext?.alias || t("—") }}</span>
@@ -599,21 +564,17 @@
           </div>
         </div>
 
-        <details class="technical-details compact">
-          <summary>{{ t("Validator registration payload") }}</summary>
-          <pre class="staking-json-preview">{{ operatorPayloadPreview }}</pre>
-        </details>
-
         <div class="operator-actions">
           <button
             class="secondary"
             type="button"
-            :disabled="!selfValidatorRecord"
+            :disabled="!selfValidatorRecord || isActionBusy"
             @click="selectSelfValidator"
           >
             {{ t("Select my validator") }}
           </button>
           <button
+            v-if="!selfValidatorRecord"
             type="button"
             :disabled="
               !stakingWritesSupported || !canRegisterValidator || isActionBusy
@@ -621,39 +582,53 @@
             @click="handleRegisterValidator"
           >
             {{
-              actionBusy === "register" ? t("Submitting…") : t("Join consensus")
+              actionBusy === "registration"
+                ? t("Reviewing request...")
+                : t("Join consensus")
             }}
           </button>
         </div>
-        <p class="transaction-fee-note">
-          <span>{{ t("Fee") }}</span>
-          <strong>{{
-            formatTransactionFee(
-              transactionFeeHintForEndpoint(session.connection.toriiUrl),
-              t,
-            )
-          }}</strong>
+        <p
+          v-if="errorMessage && operatorError"
+          role="alert"
+          class="message error"
+        >
+          {{ errorMessage }}
         </p>
       </section>
     </details>
+    <StakingReviewDialog
+      v-if="review"
+      :review="review"
+      :busy="submitting"
+      @cancel="cancelReview"
+      @confirm="confirmReview"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { readWalletHoldings } from "@/utils/walletHoldings";
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import ValidatorList from "@/components/staking/ValidatorList.vue";
+import StakingReviewDialog from "@/components/staking/StakingReviewDialog.vue";
+import type {
+  StakingAction,
+  StakingContext,
+  StakingReview,
+  DelegationTerms,
+} from "@/types/staking";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { AppButton, RouteHeaderAction } from "@/components/ui";
 import {
-  bondPublicLaneStake,
-  claimPublicLaneRewards,
+  prepareStaking,
+  confirmStaking,
+  cancelStaking,
   fetchAccountAssets,
-  finalizePublicLaneUnbond,
   getNexusPublicLaneRewards,
   getNexusPublicLaneStake,
   getNexusPublicLaneValidators,
   getNexusLifecycle,
-  registerPublicLaneValidator,
 } from "@/services/iroha";
 import { useEndpointStore } from "@/stores/endpoint";
 import { useSessionStore } from "@/stores/session";
@@ -666,27 +641,28 @@ import {
   chooseDefaultDataspaceId,
   compareDecimalStrings,
   collectDataspaceOptions,
-  calculateRewardApyEstimate,
-  extractValidatorCommissionBps,
+  acceptsStake,
+  commissionFromPercent,
+  delegationTerms,
   hasClaimableRewards as hasClaimableRewardsInList,
   pickDefaultValidator,
   readValidatorEndpoint,
-  resolveRewardEpochSpan,
   resolveLaneForDataspace,
-  sumDecimalAmounts,
-  sumRewardAmounts,
-  sumStakeShares,
+  sumXor,
+  xorLiteral,
+  xorMinor,
   type DataspaceOption,
 } from "@/utils/staking";
-import { compactIdentifier, resolveToriiXorAsset } from "@/utils/assetId";
-import { toUserFacingErrorMessage } from "@/utils/errorMessage";
 import {
-  appendTransactionFee,
-  formatTransactionFee,
-  transactionFeeHintForEndpoint,
-} from "@/utils/transactionFee";
+  compactIdentifier,
+  resolveToriiXorAsset,
+  SORA_XOR_ASSET_DEFINITION_ID,
+} from "@/utils/assetId";
+import { toUserFacingErrorMessage } from "@/utils/errorMessage";
+import { appendTransactionFee } from "@/utils/transactionFee";
 import { assertFinalizedSubmissionResult } from "@/utils/transactionFinality";
 
+const props = defineProps<{ npos?: boolean }>();
 const session = useSessionStore();
 const endpointStore = useEndpointStore();
 const activeAccount = computed(() => session.activeAccount);
@@ -694,7 +670,11 @@ const { localeStore, t } = useAppI18n();
 
 const loadingBootstrap = ref(false);
 const loadingLaneData = ref(false);
-const actionBusy = ref<"bond" | "finalize" | "claim" | "register" | null>(null);
+const actionBusy = ref<StakingAction["kind"] | null>(null);
+const review = ref<StakingReview | null>(null);
+const submitting = ref(false);
+const operatorError = ref(false);
+let actionGeneration = 0;
 const refreshGeneration = ref(0);
 const laneRequestGeneration = ref(0);
 const suppressValidatorReload = ref(false);
@@ -708,15 +688,19 @@ type ReadState = "idle" | "available" | "unavailable";
 const dataspaceOptions = ref<DataspaceOption[]>([]);
 const selectedDataspaceId = ref<string | null>(null);
 const validators = ref<PublicLaneValidatorRecordView[]>([]);
-const PROGRESSIVE_LIST_SIZE = 24;
-const visibleValidatorCount = ref(PROGRESSIVE_LIST_SIZE);
+const validatorsComplete = ref(false);
+const selectedLaneId = ref<number | null>(null);
 const selectedValidator = ref("");
 const validatorChooserOpen = ref(false);
 const bondAmount = ref("");
-const epochDurationHours = ref("24");
+const useMaximum = ref(false);
+const fillMaximum = () => {
+  bondAmount.value = stakeTokenBalance.value;
+  useMaximum.value = true;
+};
 const operatorPeerId = ref("");
 const operatorEndpoint = ref("");
-const operatorCommissionBps = ref("");
+const operatorCommissionPercent = ref("");
 const operatorSelfStake = ref("");
 const selectedFinalizeRequestId = ref("");
 const stakeTokenBalance = ref("0");
@@ -740,7 +724,17 @@ const laneDataContextKey = ref("");
 
 const stakerAccountId = computed(() => activeAccount.value?.accountId ?? "");
 const laneContext = computed(() =>
-  resolveLaneForDataspace(dataspaceOptions.value, selectedDataspaceId.value),
+  resolveLaneForDataspace(
+    dataspaceOptions.value,
+    selectedDataspaceId.value,
+    selectedLaneId.value,
+  ),
+);
+const laneOptions = computed(
+  () =>
+    dataspaceOptions.value.find(
+      (option) => option.dataspaceId === selectedDataspaceId.value,
+    )?.lanes ?? [],
 );
 const laneId = computed(() => laneContext.value?.laneId ?? null);
 const selfValidatorRecord = computed(() =>
@@ -748,32 +742,6 @@ const selfValidatorRecord = computed(() =>
 );
 const selectedValidatorRecord = computed(() =>
   validators.value.find((entry) => entry.validator === selectedValidator.value),
-);
-const visibleValidators = computed(() =>
-  validators.value.slice(0, visibleValidatorCount.value),
-);
-const hasMoreValidators = computed(
-  () => visibleValidators.value.length < validators.value.length,
-);
-const showMoreValidators = () => {
-  visibleValidatorCount.value = Math.min(
-    visibleValidatorCount.value + PROGRESSIVE_LIST_SIZE,
-    validators.value.length,
-  );
-};
-
-// The automatic pick (`pickDefaultValidator`) is only called recommended
-// when it is the lane's first active validator, never a fallback to an
-// inactive one.
-const recommendedValidator = computed(
-  () =>
-    validators.value.find((entry) => entry.status.type === "Active")
-      ?.validator ?? "",
-);
-const selectedValidatorIsRecommended = computed(
-  () =>
-    Boolean(selectedValidator.value) &&
-    selectedValidator.value === recommendedValidator.value,
 );
 const selectedValidatorLabel = computed(() => {
   if (selectedValidator.value) {
@@ -813,93 +781,55 @@ const accountStakeShares = computed(() => {
   );
 });
 
-const bondedStakeForAccount = computed(() =>
-  sumStakeShares(accountStakeShares.value),
+const pendingUnbonds = computed(() =>
+  selectedStakeReadState.value === "available"
+    ? (selectedStakeShare.value?.pending_unbonds ?? [])
+    : [],
 );
-
-const pendingUnbonds = computed(
-  () => selectedStakeShare.value?.pending_unbonds ?? [],
-);
-
-const rewardsForAccount = computed(() => rewardsResponse.value?.items ?? []);
-const exactStakeAssetDefinitionIds = computed(() => [
-  session.connection.assetDefinitionId,
-  ...rewardsForAccount.value.map((reward) => reward.asset),
-]);
-const pendingRewardTotal = computed(() =>
-  sumRewardAmounts(rewardsForAccount.value),
-);
-const rewardEpochSpan = computed(() =>
-  resolveRewardEpochSpan(rewardsForAccount.value),
+const rewardsForAccount = computed(() =>
+  rewardsReadState.value === "available"
+    ? (rewardsResponse.value?.items ?? [])
+    : [],
 );
 const hasClaimableRewards = computed(() =>
-  rewardsReadState.value === "available"
-    ? hasClaimableRewardsInList(rewardsForAccount.value)
-    : false,
+  hasClaimableRewardsInList(rewardsForAccount.value),
 );
-
-const parsedEpochDurationHours = computed(() => {
-  const parsed = Number(epochDurationHours.value.trim());
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 24;
-});
-
-const rewardApyEstimate = computed(() =>
-  calculateRewardApyEstimate({
-    rewards: rewardsForAccount.value,
-    bondedAmount:
-      bondedStakeForAccount.value > 0
-        ? bondedStakeForAccount.value
-        : (selectedStakeShare.value?.bonded ?? "0"),
-    epochDurationHours: parsedEpochDurationHours.value,
-  }),
-);
-
-const activeValidatorCount = computed(
-  () =>
-    validators.value.filter((entry) => entry.status.type === "Active").length,
-);
-const activeValidatorCountLabel = computed(() =>
-  validatorsReadState.value === "available"
-    ? String(activeValidatorCount.value)
-    : t("Unavailable"),
-);
-const validatorCountLabel = computed(() =>
-  validatorsReadState.value === "available"
-    ? String(validators.value.length)
-    : t("—"),
-);
-
-const totalLaneStake = computed(() =>
-  sumDecimalAmounts(validators.value.map((entry) => entry.total_stake)),
-);
-
 const hasActiveLaneContext = computed(() =>
   Boolean(
     session.connection.toriiUrl &&
       session.connection.networkId &&
-      activeAccount.value?.accountId &&
+      stakerAccountId.value &&
       laneId.value !== null &&
       !loadingBootstrap.value &&
       !loadingLaneData.value,
   ),
 );
-
-const canSubmit = computed(() =>
-  Boolean(
+const canSubmit = computed(
+  () =>
     hasActiveLaneContext.value &&
-      validatorsReadState.value === "available" &&
-      selectedValidator.value,
-  ),
+    validatorsReadState.value === "available" &&
+    Boolean(selectedValidatorRecord.value),
 );
 
+const inspectedConnection = computed(() => {
+  const inspection = endpointStore.inspection;
+  const { toriiUrl, chainId, networkId, networkPrefix } = session.connection;
+  return (
+    inspection?.toriiUrl === toriiUrl &&
+    inspection.expected.networkId === networkId &&
+    inspection.expected.chainId === chainId &&
+    inspection.expected.networkPrefix === networkPrefix
+  );
+});
 const stakingWritesSupported = computed(
   () =>
+    inspectedConnection.value &&
     endpointStore.writeAllowed &&
     endpointStore.inspection?.features.stakingWrites.supported === true,
 );
 
 const stakingWritePrerequisite = computed(() => {
-  if (endpointStore.state === "checking") {
+  if (endpointStore.state === "checking" || !inspectedConnection.value) {
     return t("Wait for endpoint capability inspection to finish.");
   }
   if (!endpointStore.writeAllowed) {
@@ -926,68 +856,61 @@ const hasBondableBalance = computed(() => {
   }
 });
 
-const canRegisterValidator = computed(() =>
-  Boolean(
+const canRegisterValidator = computed(
+  () =>
     hasActiveLaneContext.value &&
-      activeAccount.value?.accountId &&
-      operatorPeerId.value.trim() &&
-      operatorSelfStake.value.trim() &&
-      hasBondableBalance.value,
-  ),
+    validatorsReadState.value === "available" &&
+    !selfValidatorRecord.value &&
+    Boolean(operatorPeerId.value && operatorSelfStake.value) &&
+    hasBondableBalance.value,
 );
-
+const selectedTerms = computed(() =>
+  selectedValidatorRecord.value &&
+  selectedValidator.value !== stakerAccountId.value
+    ? delegationTerms(selectedValidatorRecord.value.metadata)
+    : null,
+);
+const selectedAcceptsStake = computed(
+  () =>
+    selectedValidatorRecord.value &&
+    acceptsStake(selectedValidatorRecord.value, stakerAccountId.value),
+);
+const canBond = computed(
+  () =>
+    stakingWritesSupported.value &&
+    canSubmit.value &&
+    selectedAcceptsStake.value &&
+    hasBondableBalance.value,
+);
 const formatDateTime = (value: number) =>
   new Intl.DateTimeFormat(localeStore.current, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
-
-const formatNumber = (value: number, maximumFractionDigits = 4) =>
-  new Intl.NumberFormat(localeStore.current, {
-    maximumFractionDigits,
-  }).format(value);
-
 const formatPercent = (value: number) =>
   new Intl.NumberFormat(localeStore.current, {
     maximumFractionDigits: 2,
-    minimumFractionDigits: 0,
   }).format(value);
-
 const stakeTokenBalanceLabel = computed(() =>
   assetBalanceReadState.value === "available"
-    ? `${stakeTokenBalance.value} ${stakeTokenSymbol.value}`
+    ? `${stakeTokenBalance.value} XOR`
     : t("Unavailable"),
 );
-
 const bondedStakeForAccountLabel = computed(() =>
   laneStakeReadState.value === "available"
-    ? `${formatNumber(bondedStakeForAccount.value)} ${stakeTokenSymbol.value}`
+    ? sumXor(accountStakeShares.value.map((v) => v.bonded)) + " XOR"
     : t("Unavailable"),
 );
-
-const pendingRewardTotalLabel = computed(() =>
+const rewardLabel = (claimableOnly: boolean) =>
   rewardsReadState.value === "available"
-    ? `${formatNumber(pendingRewardTotal.value)} ${stakeTokenSymbol.value}`
-    : t("Unavailable"),
-);
-
-const rewardApyLabel = computed(() =>
-  rewardsReadState.value !== "available" ||
-  (laneStakeReadState.value !== "available" &&
-    selectedStakeReadState.value !== "available")
-    ? t("Unavailable")
-    : rewardApyEstimate.value
-      ? t("{value}%", {
-          value: formatPercent(rewardApyEstimate.value.apyPercent),
-        })
-      : t("—"),
-);
-
-const rewardEpochSpanLabel = computed(() =>
-  rewardsReadState.value === "available"
-    ? rewardEpochSpan.value || t("—")
-    : t("Unavailable"),
-);
+    ? sumXor(
+        rewardsForAccount.value
+          .filter((item) => !claimableOnly || item.claimable)
+          .map((item) => item.amount),
+      ) + " XOR"
+    : t("Unavailable");
+const pendingRewardTotalLabel = computed(() => rewardLabel(false));
+const claimableRewardLabel = computed(() => rewardLabel(true));
 
 const selectedBondedStakeLabel = computed(() =>
   selectedStakeReadState.value === "available"
@@ -995,13 +918,11 @@ const selectedBondedStakeLabel = computed(() =>
     : t("Unavailable"),
 );
 
-const formatRewardEpoch = (epoch: number | null) =>
-  epoch === null ? t("—") : String(epoch);
-
 const formatValidatorCommission = (
   validator: PublicLaneValidatorRecordView,
 ) => {
-  const commissionBps = extractValidatorCommissionBps(validator.metadata);
+  const commissionBps =
+    delegationTerms(validator.metadata)?.commissionBps ?? null;
   if (commissionBps === null) {
     return t("—");
   }
@@ -1010,7 +931,7 @@ const formatValidatorCommission = (
 
 const validatorStatusClass = (validator: PublicLaneValidatorRecordView) => {
   if (validator.status.type === "Active") return "ok";
-  if (["Slashed", "Jailed"].includes(validator.status.type)) return "error";
+  if (validator.status.type === "Slashed") return "error";
   return "";
 };
 
@@ -1020,27 +941,54 @@ const validatorStatusLabel = (validator: PublicLaneValidatorRecordView) => {
       return t("Active");
     case "PendingActivation":
       return t("Pending activation");
-    case "Jailed":
-      return t("Jailed");
+    case "AwaitingReadiness":
+      return t("Awaiting readiness");
     case "Exiting":
       return t("Exiting");
     case "Exited":
       return t("Exited");
     case "Slashed":
       return t("Slashed");
-    default:
-      return t("Unknown validator status: {status}", {
-        status: validator.status.type || t("Unknown"),
-      });
   }
 };
+
+const listKey = computed(() =>
+  [
+    session.connection.networkId,
+    session.connection.toriiUrl,
+    session.connection.networkPrefix,
+    stakerAccountId.value,
+    laneId.value,
+  ].join("|"),
+);
+const listProps = computed(() => ({
+  validators: validators.value,
+  accountId: stakerAccountId.value,
+  selected: selectedValidator.value,
+  loading: loadingBootstrap.value || loadingLaneData.value,
+  disabled:
+    isActionBusy.value || loadingBootstrap.value || loadingLaneData.value,
+  available: validatorsReadState.value === "available",
+  directory: Boolean(props.npos),
+  positionsComplete:
+    laneStakeReadState.value === "available" &&
+    laneStakeResponse.value?.items.length === laneStakeResponse.value?.total,
+  positions: new Map(
+    laneStakeReadState.value === "available"
+      ? accountStakeShares.value.map((row) => [row.validator, row.bonded])
+      : [],
+  ),
+  statusLabel: validatorStatusLabel,
+  commissionLabel: formatValidatorCommission,
+  laneShareLabel: validatorStakeShareLabel,
+}));
 
 const validatorNominatorCount = (validator: string) => {
   if (laneStakeReadState.value !== "available" || !laneStakeResponse.value) {
     return t("Unavailable");
   }
   return laneStakeResponse.value.items.filter((entry) => {
-    if (entry.validator !== validator) {
+    if (entry.validator !== validator || entry.staker === validator) {
       return false;
     }
     try {
@@ -1052,80 +1000,56 @@ const validatorNominatorCount = (validator: string) => {
 };
 
 const validatorStakeShareLabel = (validator: PublicLaneValidatorRecordView) => {
-  if (totalLaneStake.value <= 0) {
-    return t("—");
-  }
-  const stake = Number(validator.total_stake);
-  if (!Number.isFinite(stake) || stake < 0) {
-    return t("—");
-  }
-  return t("{value}%", {
-    value: formatPercent((stake / totalLaneStake.value) * 100),
-  });
+  if (!validatorsComplete.value || validatorsReadState.value !== "available")
+    return t("Unavailable");
+  const total = validators.value.reduce(
+    (sum, v) => sum + xorMinor(v.total_stake),
+    0n,
+  );
+  return total > 0n
+    ? t("{value}%", {
+        value: formatPercent(
+          Number(
+            (xorMinor(validator.total_stake) * 10000n + total / 2n) / total,
+          ) / 100,
+        ),
+      })
+    : t("—");
 };
 
 const selectValidator = (validator: string) => {
+  if (isActionBusy.value) return;
+  if (validator !== selectedValidator.value && useMaximum.value)
+    bondAmount.value = "";
+  useMaximum.value = false;
   selectedValidator.value = validator;
+  if (props.npos && window.matchMedia?.("(max-width: 1120px)").matches) {
+    document.getElementById("staking-heading")?.focus();
+  }
+  errorMessage.value = "";
 };
 
 const selectSelfValidator = () => {
   if (selfValidatorRecord.value) {
-    selectedValidator.value = selfValidatorRecord.value.validator;
+    selectValidator(selfValidatorRecord.value.validator);
   }
 };
 
-const operatorCommissionValue = () => {
-  const raw = operatorCommissionBps.value.trim();
-  if (!raw) {
-    return null;
-  }
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 10_000) {
-    throw new Error(t("Commission must be a whole number from 0 to 10000."));
-  }
-  return parsed;
-};
-
-const operatorMetadata = computed(() => {
-  const metadata: Record<string, unknown> = {};
-  if (operatorEndpoint.value.trim()) {
-    metadata.endpoint = operatorEndpoint.value.trim();
-  }
-  const commissionBps =
-    operatorCommissionBps.value.trim() === ""
-      ? null
-      : Number(operatorCommissionBps.value.trim());
-  if (
-    commissionBps !== null &&
-    Number.isInteger(commissionBps) &&
-    commissionBps >= 0 &&
-    commissionBps <= 10_000
-  ) {
-    metadata.commission_bps = commissionBps;
-  }
-  return metadata;
-});
-
-const operatorPayloadPreview = computed(() =>
-  JSON.stringify(
-    {
-      lane_id: laneId.value,
-      validator: stakerAccountId.value || null,
-      stake_account: stakerAccountId.value || null,
-      peer_id: operatorPeerId.value.trim() || null,
-      initial_stake: operatorSelfStake.value.trim() || null,
-      metadata: operatorMetadata.value,
-    },
-    null,
-    2,
-  ),
+const operatorDelegation = computed<DelegationTerms | null>(() =>
+  commissionFromPercent(operatorCommissionPercent.value),
 );
 
 const toPositiveAmount = (value: string, label: string) => {
-  const normalized = value.trim();
-  if (!/^\d+(\.\d+)?$/.test(normalized) || /^0+(\.0+)?$/.test(normalized)) {
+  const input = value.trim();
+  if (!/^\d+(\.\d+)?$/u.test(input) || /^0+(\.0+)?$/u.test(input)) {
     throw new Error(t("{label} must be greater than zero.", { label }));
   }
+  const [whole, decimal = ""] = input.split(".");
+  const fraction = decimal.replace(/0+$/u, "");
+  if (fraction.length > 9) throw new Error(t("Use up to 9 decimal places."));
+  const normalized =
+    whole.replace(/^0+(?=\d)/u, "") + (fraction ? "." + fraction : "");
+  xorMinor(normalized);
   return normalized;
 };
 
@@ -1146,7 +1070,14 @@ const enforceAmountWithinLimit = (
 };
 
 const resetLaneState = () => {
+  bondAmount.value = "";
+  useMaximum.value = false;
+  operatorPeerId.value = "";
+  operatorCommissionPercent.value = "";
+  operatorSelfStake.value = "";
+  operatorEndpoint.value = "";
   validators.value = [];
+  validatorsComplete.value = false;
   selectedValidator.value = "";
   stakeResponse.value = null;
   laneStakeResponse.value = null;
@@ -1166,6 +1097,7 @@ const resetLaneState = () => {
 const resetBootstrapState = () => {
   dataspaceOptions.value = [];
   selectedDataspaceId.value = null;
+  selectedLaneId.value = null;
   stakeTokenBalance.value = "0";
   stakeTokenSymbol.value = "XOR";
   assetBalanceReadState.value = "idle";
@@ -1202,17 +1134,19 @@ const loadLaneData = async () => {
   loadingLaneData.value = true;
 
   try {
-    const [validatorsResult, rewardsResult] = await Promise.allSettled([
-      getNexusPublicLaneValidators({
-        toriiUrl,
-        laneId: currentLaneId,
-      }),
-      getNexusPublicLaneRewards({
-        toriiUrl,
-        laneId: currentLaneId,
-        account: accountId,
-      }),
-    ]);
+    const [validatorsResult, rewardsResult, laneStakeResult] =
+      await Promise.allSettled([
+        getNexusPublicLaneValidators({
+          toriiUrl,
+          laneId: currentLaneId,
+        }),
+        getNexusPublicLaneRewards({
+          toriiUrl,
+          laneId: currentLaneId,
+          account: accountId,
+        }),
+        getNexusPublicLaneStake({ toriiUrl, laneId: currentLaneId }),
+      ]);
     if (
       requestGeneration !== laneRequestGeneration.value ||
       session.connection.toriiUrl !== toriiUrl ||
@@ -1224,14 +1158,10 @@ const loadLaneData = async () => {
 
     if (validatorsResult.status === "fulfilled") {
       validators.value = validatorsResult.value.items;
+      validatorsComplete.value =
+        validators.value.length === validatorsResult.value.total;
       validatorsReadState.value = "available";
       validatorsError.value = "";
-      const selectedOption = dataspaceOptions.value.find(
-        (option) => option.dataspaceId === selectedDataspaceId.value,
-      );
-      if (selectedOption) {
-        selectedOption.totalValidators = validatorsResult.value.items.length;
-      }
     } else {
       validatorsReadState.value = "unavailable";
       validatorsError.value = toUserFacingErrorMessage(
@@ -1252,11 +1182,24 @@ const loadLaneData = async () => {
       );
     }
 
+    if (laneStakeResult.status === "fulfilled") {
+      laneStakeResponse.value = laneStakeResult.value;
+      laneStakeReadState.value = "available";
+      laneStakeError.value = "";
+    } else {
+      laneStakeReadState.value = "unavailable";
+      laneStakeError.value = toUserFacingErrorMessage(
+        laneStakeResult.reason,
+        t("Failed to load lane stake."),
+      );
+    }
+
     const nextValidator = pickDefaultValidator(
       validators.value,
       selectedValidator.value,
+      stakerAccountId.value,
     );
-    const [stakeResult, laneStakeResult] = await Promise.allSettled([
+    const [stakeResult] = await Promise.allSettled([
       nextValidator
         ? getNexusPublicLaneStake({
             toriiUrl,
@@ -1264,10 +1207,6 @@ const loadLaneData = async () => {
             validator: nextValidator,
           })
         : Promise.resolve(null),
-      getNexusPublicLaneStake({
-        toriiUrl,
-        laneId: currentLaneId,
-      }),
     ]);
     if (
       requestGeneration !== laneRequestGeneration.value ||
@@ -1295,17 +1234,6 @@ const loadLaneData = async () => {
       selectedStakeError.value = toUserFacingErrorMessage(
         stakeResult.reason,
         t("Failed to load wallet stake."),
-      );
-    }
-    if (laneStakeResult.status === "fulfilled") {
-      laneStakeResponse.value = laneStakeResult.value;
-      laneStakeReadState.value = "available";
-      laneStakeError.value = "";
-    } else {
-      laneStakeReadState.value = "unavailable";
-      laneStakeError.value = toUserFacingErrorMessage(
-        laneStakeResult.reason,
-        t("Failed to load lane stake."),
       );
     }
   } catch (error) {
@@ -1339,6 +1267,7 @@ const refresh = async () => {
     errorMessage.value = "";
     actionMessage.value = "";
     statusMessage.value = t("Set up network and wallet first.");
+    loadingBootstrap.value = false;
     resetBootstrapState();
     return;
   }
@@ -1387,7 +1316,7 @@ const refresh = async () => {
     if (accountAssetsResult.status === "fulfilled") {
       const detectedStakeAsset = resolveToriiXorAsset(
         accountAssetsResult.value,
-        exactStakeAssetDefinitionIds.value,
+        [SORA_XOR_ASSET_DEFINITION_ID],
       );
       if (detectedStakeAsset) {
         stakeTokenBalance.value = detectedStakeAsset.quantity;
@@ -1410,14 +1339,26 @@ const refresh = async () => {
       throw lifecycleResult.reason;
     }
 
-    const options = collectDataspaceOptions(lifecycleResult.value);
+    // Only lane zero elects global NPoS validators. Never substitute a committee lane.
+    const catalog = lifecycleResult.value;
+    const options = collectDataspaceOptions(
+      props.npos
+        ? { ...catalog, lanes: catalog.lanes.filter((lane) => lane.id === 0) }
+        : catalog,
+    );
     dataspaceOptions.value = options;
+    const globalGroup = options.find((option) =>
+      option.lanes.some((lane) => lane.laneId === 0),
+    );
     selectedDataspaceId.value = chooseDefaultDataspaceId(
       options,
-      selectedDataspaceId.value,
+      selectedDataspaceId.value ?? globalGroup?.dataspaceId ?? null,
     );
+    selectedLaneId.value = laneId.value;
     if (!options.length) {
-      statusMessage.value = t("No public lanes found on this Torii endpoint.");
+      statusMessage.value = props.npos
+        ? t("NPoS staking requires public lane 0.")
+        : t("No public lanes found on this Torii endpoint.");
       resetLaneState();
       return;
     }
@@ -1437,6 +1378,8 @@ const refresh = async () => {
     ) {
       return;
     }
+    resetLaneState();
+    dataspaceOptions.value = [];
     statusMessage.value = "";
     errorMessage.value = toUserFacingErrorMessage(
       error,
@@ -1450,232 +1393,199 @@ const refresh = async () => {
 };
 
 const handleDataspaceChange = () => {
-  visibleValidatorCount.value = PROGRESSIVE_LIST_SIZE;
-  selectedValidator.value = "";
-  selectedFinalizeRequestId.value = "";
+  selectedLaneId.value = laneOptions.value[0]?.laneId ?? null;
   loadLaneData();
 };
 
+const stakingContext = (): StakingContext => {
+  if (!hasActiveLaneContext.value || laneId.value === null)
+    throw new Error(t("Set up network and wallet first."));
+  const { toriiUrl, chainId, networkId, networkPrefix } = session.connection;
+  return {
+    toriiUrl,
+    chainId,
+    networkId,
+    networkPrefix,
+    accountId: stakerAccountId.value,
+    laneId: laneId.value,
+  };
+};
+const cancelReview = () => {
+  actionGeneration++;
+  if (isActionBusy.value) cancelStaking();
+  actionBusy.value = null;
+  submitting.value = false;
+  review.value = null;
+};
+onBeforeUnmount(cancelReview);
+watch(stakingWritesSupported, (supported) => {
+  if (!supported && !submitting.value) cancelReview();
+});
+
 const runAction = async (
-  mode: "bond" | "finalize" | "claim" | "register",
-  run: () => Promise<string>,
+  kind: StakingAction["kind"],
+  build: () => StakingAction,
 ) => {
-  if (!stakingWritesSupported.value) {
-    actionMessage.value = "";
-    errorMessage.value = stakingWritePrerequisite.value;
-    return;
-  }
-  actionBusy.value = mode;
+  if (isActionBusy.value) return;
+  const generation = ++actionGeneration;
   errorMessage.value = "";
   actionMessage.value = "";
+  operatorError.value = kind === "registration";
   try {
-    const message = await run();
-    actionMessage.value = message;
-    await loadLaneData();
+    if (!stakingWritesSupported.value)
+      throw new Error(stakingWritePrerequisite.value);
+    const context = stakingContext();
+    const action = build();
+    actionBusy.value = kind;
+    let prepared = await prepareStaking({ context, action });
+    if (generation !== actionGeneration) return;
+    if ("amount" in action) {
+      const excess = (quote: StakingReview) => {
+        const debit = quote.maximumDebits.find(
+          (line) => line.assetDefinitionId === SORA_XOR_ASSET_DEFINITION_ID,
+        );
+        if (!debit) throw new Error(t("Action failed."));
+        return (
+          xorMinor(debit.maximumAmount) - xorMinor(stakeTokenBalance.value)
+        );
+      };
+      const over = excess(prepared);
+      // Max is the only request allowed to adjust for fees. Always prepare and
+      // quote the smaller amount anew, then show that exact amount for consent.
+      if (
+        action.kind === "bond" &&
+        useMaximum.value &&
+        over > 0n &&
+        over < xorMinor(action.amount)
+      ) {
+        const amount = xorLiteral(xorMinor(action.amount) - over);
+        prepared = await prepareStaking({
+          context,
+          action: { ...action, amount },
+        });
+        if (generation !== actionGeneration) return;
+        bondAmount.value = amount;
+        useMaximum.value = false;
+      }
+      if (excess(prepared) > 0n)
+        throw new Error(t("Stake and fees exceed your available XOR."));
+    }
+    review.value = prepared;
   } catch (error) {
-    errorMessage.value = toUserFacingErrorMessage(error, t("Action failed."));
+    if (generation !== actionGeneration) return;
+    cancelReview();
+    const message = toUserFacingErrorMessage(error, t("Action failed."));
+    errorMessage.value =
+      message === "Validator terms changed. Refresh and review the new terms."
+        ? t("Validator terms changed. Refresh and review the new terms.")
+        : message;
+  }
+};
+
+const confirmReview = async () => {
+  const pending = review.value;
+  if (!pending || submitting.value || !stakingWritesSupported.value) return;
+  const generation = actionGeneration;
+  submitting.value = true;
+  try {
+    const result = await confirmStaking({
+      token: pending.token,
+      context: stakingContext(),
+    });
+    if (generation !== actionGeneration) return;
+    assertFinalizedSubmissionResult(result);
+    const args = { block: result.finality.blockHeight, hash: result.hash };
+    const message = {
+      bond: t("Stake finalized in block {block}: {hash}", args),
+      registration: t(
+        "Validator registration finalized in block {block}: {hash}",
+        args,
+      ),
+      finalize_unbond: t("Withdrawal finalized in block {block}: {hash}", args),
+      claim_rewards: t("Reward claim finalized in block {block}: {hash}", args),
+    }[pending.action.kind];
+    review.value = null;
+    if (pending.action.kind === "bond") {
+      bondAmount.value = "";
+      useMaximum.value = false;
+    }
+    if (pending.action.kind === "registration") operatorSelfStake.value = "";
+    await refresh();
+    if (generation === actionGeneration)
+      actionMessage.value = appendTransactionFee(message, result, t);
+  } catch (error) {
+    if (generation === actionGeneration)
+      errorMessage.value = toUserFacingErrorMessage(error, t("Action failed."));
   } finally {
-    actionBusy.value = null;
+    if (generation === actionGeneration) cancelReview();
   }
 };
 
 const handleBond = () =>
-  runAction("bond", async () => {
-    if (!canSubmit.value || !activeAccount.value) {
-      throw new Error(
-        t("Connection, account, dataspace, and validator are required."),
-      );
-    }
-    if (!hasBondableBalance.value) {
-      throw new Error(
-        t("No {symbol} balance available to stake.", {
-          symbol: stakeTokenSymbol.value,
-        }),
-      );
-    }
+  runAction("bond", () => {
+    const record = selectedValidatorRecord.value;
+    if (!canBond.value || !record) throw new Error(t("Not accepting stake"));
     const amount = toPositiveAmount(bondAmount.value, t("Amount"));
     enforceAmountWithinLimit(
       amount,
       stakeTokenBalance.value,
       t("stake balance"),
     );
-    const result = await bondPublicLaneStake({
-      toriiUrl: session.connection.toriiUrl,
-      chainId: session.connection.chainId,
-      networkId: session.connection.networkId,
-      networkPrefix: session.connection.networkPrefix,
-      laneId: laneId.value!,
-      stakeAccountId: activeAccount.value.accountId,
-      validator: selectedValidator.value,
+    return {
+      kind: "bond",
+      validator: record.validator,
+      peerId: record.peer_id,
       amount,
-    });
-    assertFinalizedSubmissionResult(result);
-    bondAmount.value = "";
-    return appendTransactionFee(
-      t("Stake finalized in block {block}: {hash}", {
-        block: result.finality.blockHeight,
-        hash: result.hash,
-      }),
-      result,
-      t,
-      transactionFeeHintForEndpoint(session.connection.toriiUrl),
-    );
+      delegation: selectedTerms.value,
+    };
   });
 
 const handleRegisterValidator = () =>
-  runAction("register", async () => {
-    if (
-      !hasActiveLaneContext.value ||
-      !activeAccount.value ||
-      laneId.value === null
-    ) {
+  runAction("registration", () => {
+    if (!canRegisterValidator.value)
       throw new Error(
         t("Connection, account, dataspace, and validator are required."),
       );
-    }
     const amount = toPositiveAmount(operatorSelfStake.value, t("Self stake"));
     enforceAmountWithinLimit(
       amount,
       stakeTokenBalance.value,
       t("stake balance"),
     );
-    const commissionBps = operatorCommissionValue();
-    const metadata: Record<string, unknown> = { ...operatorMetadata.value };
-    if (commissionBps !== null) {
-      metadata.commission_bps = commissionBps;
-    }
-    const result = await registerPublicLaneValidator({
-      toriiUrl: session.connection.toriiUrl,
-      chainId: session.connection.chainId,
-      networkId: session.connection.networkId,
-      networkPrefix: session.connection.networkPrefix,
-      laneId: laneId.value,
-      validatorAccountId: activeAccount.value.accountId,
-      stakeAccountId: activeAccount.value.accountId,
+    if (operatorCommissionPercent.value && !operatorDelegation.value)
+      throw new Error(
+        t("Enter a commission from 0% to 100% with up to two decimal places."),
+      );
+    return {
+      kind: "registration",
+      amount,
       peerId: operatorPeerId.value,
-      selfStake: amount,
-      metadata,
-    });
-    assertFinalizedSubmissionResult(result);
-    operatorSelfStake.value = "";
-    selectedValidator.value = activeAccount.value.accountId;
-    return appendTransactionFee(
-      t("Validator registration finalized in block {block}: {hash}", {
-        block: result.finality.blockHeight,
-        hash: result.hash,
-      }),
-      result,
-      t,
-      transactionFeeHintForEndpoint(session.connection.toriiUrl),
-    );
+      endpoint: operatorEndpoint.value,
+      delegation: operatorDelegation.value,
+    };
   });
 
 const handleFinalizeUnbond = () =>
-  runAction("finalize", async () => {
+  runAction("finalize_unbond", () => {
+    const requestId = selectedFinalizeRequestId.value;
     if (
       !canSubmit.value ||
-      !activeAccount.value ||
-      !selectedFinalizeRequestId.value
-    ) {
+      !pendingUnbonds.value.some((entry) => entry.request_id === requestId)
+    )
       throw new Error(t("Select an unstake request first."));
-    }
-    const result = await finalizePublicLaneUnbond({
-      toriiUrl: session.connection.toriiUrl,
-      chainId: session.connection.chainId,
-      networkId: session.connection.networkId,
-      networkPrefix: session.connection.networkPrefix,
-      laneId: laneId.value!,
-      stakeAccountId: activeAccount.value.accountId,
+    return {
+      kind: "finalize_unbond",
       validator: selectedValidator.value,
-      requestId: selectedFinalizeRequestId.value,
-    });
-    assertFinalizedSubmissionResult(result);
-    return appendTransactionFee(
-      t("Withdrawal finalized in block {block}: {hash}", {
-        block: result.finality.blockHeight,
-        hash: result.hash,
-      }),
-      result,
-      t,
-      transactionFeeHintForEndpoint(session.connection.toriiUrl),
-    );
+      requestId,
+    };
   });
 
 const handleClaimRewards = () =>
-  runAction("claim", async () => {
-    if (!canSubmit.value || !activeAccount.value) {
-      throw new Error(t("Connection, account, and validator are required."));
-    }
-    if (!hasClaimableRewards.value) {
+  runAction("claim_rewards", () => {
+    if (!hasClaimableRewards.value)
       throw new Error(t("No pending rewards available to claim."));
-    }
-    const result = await claimPublicLaneRewards({
-      toriiUrl: session.connection.toriiUrl,
-      chainId: session.connection.chainId,
-      networkId: session.connection.networkId,
-      networkPrefix: session.connection.networkPrefix,
-      laneId: laneId.value!,
-      stakeAccountId: activeAccount.value.accountId,
-    });
-    assertFinalizedSubmissionResult(result);
-    return appendTransactionFee(
-      t("Reward claim finalized in block {block}: {hash}", {
-        block: result.finality.blockHeight,
-        hash: result.hash,
-      }),
-      result,
-      t,
-      transactionFeeHintForEndpoint(session.connection.toriiUrl),
-    );
+    return { kind: "claim_rewards" };
   });
-
-watch(
-  () =>
-    [
-      session.connection.toriiUrl,
-      session.connection.networkId,
-      session.connection.networkPrefix,
-      stakerAccountId.value,
-      laneId.value,
-    ].join("|"),
-  () => {
-    visibleValidatorCount.value = PROGRESSIVE_LIST_SIZE;
-  },
-  { flush: "sync" },
-);
-
-watch(
-  () => validators.value.map((entry) => entry.validator).join("|"),
-  () => {
-    visibleValidatorCount.value = Math.min(
-      Math.max(PROGRESSIVE_LIST_SIZE, visibleValidatorCount.value),
-      Math.max(PROGRESSIVE_LIST_SIZE, validators.value.length),
-    );
-  },
-  { flush: "sync" },
-);
-
-watch(
-  selfValidatorRecord,
-  (record) => {
-    if (!record) {
-      return;
-    }
-    if (!operatorPeerId.value.trim() && record.peer_id) {
-      operatorPeerId.value = record.peer_id;
-    }
-    if (!operatorEndpoint.value.trim()) {
-      operatorEndpoint.value = readValidatorEndpoint(record.metadata);
-    }
-    if (!operatorCommissionBps.value.trim()) {
-      const commissionBps = extractValidatorCommissionBps(record.metadata);
-      if (commissionBps !== null) {
-        operatorCommissionBps.value = String(commissionBps);
-      }
-    }
-  },
-  { immediate: true },
-);
 
 watch(
   selectedValidator,
@@ -1764,16 +1674,31 @@ watch(
 watch(
   () => [
     session.connection.toriiUrl,
+    session.connection.chainId,
     session.connection.networkId,
     session.connection.networkPrefix,
     session.connection.assetDefinitionId,
     activeAccount.value?.accountId,
   ],
   () => {
+    cancelReview();
     refresh();
   },
   { immediate: true },
 );
+
+const rewardsSection = ref<HTMLElement>();
+if (window.location.hash === "#/staking#staking-rewards") {
+  watch(
+    loadingBootstrap,
+    () => {
+      if (window.location.hash !== "#/staking#staking-rewards") return;
+      rewardsSection.value?.focus({ preventScroll: true });
+      rewardsSection.value?.scrollIntoView?.({ block: "center" });
+    },
+    { once: true, flush: "post" },
+  );
+}
 </script>
 
 <style scoped>
@@ -2015,124 +1940,52 @@ watch(
   text-transform: uppercase;
 }
 
-.staking-context-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-radius: 14px;
-  background: var(--color-surface-inset);
-  box-shadow: var(--shadow-inset);
-  overflow: hidden;
+.directory-panel {
+  grid-row: span 2;
 }
-
-.staking-context-facts .kv {
-  min-width: 0;
-  padding: 4px 16px;
+.directory-layout {
+  grid-template-columns: minmax(0, 1.25fr) minmax(350px, 1fr);
 }
-
-.staking-context-facts .kv + .kv {
-  border-inline-start: 1px solid var(--panel-border);
+.directory-layout .staking-command-card h2 {
+  margin: 0;
+  font-size: 1.05rem;
 }
-
-.staking-count {
-  min-width: 32px;
-  padding: 5px 8px;
-  border: 1px solid var(--panel-border);
-  border-radius: 999px;
+.selected-identity summary {
   color: var(--iroha-muted);
-  font-size: 0.76rem;
-  text-align: center;
+  font-size: 0.8rem;
+  cursor: pointer;
 }
-
-.validator-list {
+.directory-layout .staking-command-card {
+  gap: 14px;
+}
+.selected-identity {
   display: grid;
-  max-height: 420px;
-  overflow: auto;
-  border: 1px solid var(--panel-border);
-  border-radius: 14px;
-  background: var(--color-surface-inset);
-  box-shadow: var(--shadow-inset);
-}
-
-.staking-list-actions {
-  display: flex;
-  justify-content: center;
-}
-
-.validator-row {
-  display: grid;
-  gap: 12px;
-  width: 100%;
-  min-height: 92px;
-  padding: 16px 18px;
-  border: 0;
-  border-bottom: 1px solid var(--panel-border);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: inherit;
-  text-align: start;
-  transition: background 160ms ease;
-}
-
-.validator-row:last-child {
-  border-bottom: 0;
-}
-
-.validator-row:hover:not(:disabled),
-.validator-row:focus-visible {
-  background: var(--surface-soft);
-  transform: none;
-}
-
-.validator-row.selected {
-  background: color-mix(in srgb, var(--iroha-accent) 9%, transparent);
-  box-shadow: inset 3px 0 0 var(--iroha-accent);
-}
-
-.validator-row-main {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.validator-row-main strong,
-.validator-peer {
+  gap: 5px;
   overflow-wrap: anywhere;
 }
-
-.validator-peer {
-  color: var(--iroha-muted);
-  font-size: 0.72rem;
-}
-
-.validator-row-data {
+.terms-line {
   display: flex;
-  align-items: center;
-  gap: 10px 16px;
   flex-wrap: wrap;
-  color: inherit;
-  font-size: 0.78rem;
+  gap: 12px 18px;
+  margin: 0;
 }
-
-.validator-row-data > span:not(.status-pill) {
-  display: grid;
-  gap: 2px;
-}
-
-.validator-row-data small {
+.terms-line dt {
   color: var(--iroha-muted);
-  font-size: 0.66rem;
+  font-size: 0.76rem;
+}
+.terms-line dd {
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
 }
-
-.staking-empty {
-  margin: 12px 0;
-  color: var(--iroha-muted);
-  text-align: center;
+.staking-messages,
+.staking-reward-details-body,
+.message {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
-
 .validator-inspector-heading {
   margin: 0;
   color: var(--iroha-muted);
@@ -2284,20 +2137,6 @@ watch(
   border-inline-start: 1px solid var(--panel-border);
 }
 
-.staking-json-preview {
-  max-height: 220px;
-  overflow: auto;
-  margin: 12px 0 0;
-  padding: 12px;
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  background: var(--surface-soft);
-  color: inherit;
-  font-size: 0.78rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .helper {
   margin-top: 10px;
   color: var(--iroha-muted);
@@ -2360,21 +2199,8 @@ watch(
     padding-block: 16px;
   }
 
-  .staking-status-message {
-    display: none;
-  }
-
   .stake-validator {
     padding-top: 12px;
-  }
-
-  .validator-list {
-    max-height: 330px;
-  }
-
-  .validator-row {
-    min-height: 76px;
-    padding-block: 11px;
   }
 
   .validator-inspector-facts > div {
@@ -2409,11 +2235,6 @@ watch(
 }
 
 @media (max-width: 520px) {
-  .validator-row-data {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .amount-field-row,
   .operator-status-grid,
   .operator-form-grid {

@@ -195,15 +195,18 @@
     initial-focus-selector="[data-testid='header-connect-request-reject']"
     @close="rejectPendingConnectRequest"
   >
+    <ConnectInstructions
+      v-if="pendingConnectRequest?.review"
+      :review="pendingConnectRequest.review"
+    />
     <div class="header-connect-modal-grid">
       <div
-        v-for="detail in pendingConnectRequest?.details || []"
-        :key="detail.label"
+        v-for="(detail, index) in pendingConnectRequest?.details || []"
+        :key="index"
         class="kv"
         :class="{
           monospace: detail.monospace,
           'review-row': detail.wide,
-          error: detail.warning,
         }"
       >
         <span class="kv-label">{{ detail.label }}</span>
@@ -274,7 +277,8 @@ import {
   type ParsedIrohaConnectUri,
   validateIrohaConnectNetworkClaim,
 } from "@/utils/irohaConnect";
-import { connectTransactionReviewRows } from "@/utils/connectTransactionReview";
+import ConnectInstructions from "@/components/ConnectInstructions.vue";
+import { connectTransactionEvidenceRows } from "@/utils/connectTransactionReview";
 import type { ConnectTransactionReview } from "@/types/connectTransactionReview";
 import {
   base64ToBytes,
@@ -316,7 +320,6 @@ interface IrohaConnectDetail {
   value: string;
   monospace?: boolean;
   wide?: boolean;
-  warning?: boolean;
 }
 
 type PendingConnectRequest = {
@@ -328,6 +331,7 @@ type PendingConnectRequest = {
   label: string;
   title: string;
   approveLabel: string;
+  review: ConnectTransactionReview | null;
   details: IrohaConnectDetail[];
 };
 
@@ -420,6 +424,10 @@ const formatSigningPayloadPreview = (
   payloadPreviewHex: string,
   byteLength: number,
 ) => {
+  // An approved empty raw payload signs only the displayed domain tag.
+  if (byteLength === 0 && payloadPreviewHex === "") {
+    return t("None");
+  }
   if (
     !payloadPreviewHex ||
     payloadPreviewHex.length % 2 !== 0 ||
@@ -464,7 +472,7 @@ const buildSigningRequestDetails = (
         value: parsed.node || session.connection.toriiUrl,
         monospace: true,
       },
-      ...connectTransactionReviewRows(review).map((row) => ({
+      ...connectTransactionEvidenceRows(review).map((row) => ({
         ...row,
         wide: true,
       })),
@@ -644,6 +652,7 @@ const queueConnectSigningRequest = (
         : t("Transaction signature"),
     title: t("Approve transaction signature?"),
     approveLabel: t("Approve and sign"),
+    review: request.review,
     details: buildSigningRequestDetails(
       parsed,
       request.byteLength,
@@ -1151,7 +1160,7 @@ onBeforeUnmount(() => {
 }
 
 .header-connect-modal-grid .kv.review-row .kv-value {
-  white-space: pre-line;
+  white-space: pre-wrap;
 }
 
 .monospace {

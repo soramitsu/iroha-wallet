@@ -448,6 +448,11 @@ const endpointFeatureRows = computed(() => {
       supported: features.governanceWrites.supported,
     },
     {
+      key: "courtWrites",
+      label: t("Courts"),
+      supported: features.courtWrites.supported,
+    },
+    {
       key: "stakingWrites",
       label: t("Staking writes"),
       supported: features.stakingWrites.supported,

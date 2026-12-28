@@ -95,7 +95,7 @@
         />
       </aside>
 
-      <section
+      <main
         class="workspace"
         :class="{ 'kaigi-workspace': route.path.startsWith('/kaigi') }"
       >
@@ -114,7 +114,9 @@
             <p v-else-if="!isOnboarding" class="section-label">
               {{ routeSubtitle }}
             </p>
-            <h1 ref="routeHeading" tabindex="-1">{{ routeTitle }}</h1>
+            <h1 id="workspace-title" ref="routeHeading" tabindex="-1">
+              {{ routeTitle }}
+            </h1>
           </div>
           <div
             id="route-header-actions"
@@ -122,15 +124,17 @@
             aria-live="polite"
           ></div>
         </header>
-        <main
+        <div
           id="workspace-main"
           ref="workspaceMain"
           class="workspace-body"
+          role="group"
+          aria-labelledby="workspace-title"
           tabindex="0"
         >
           <RouterView />
-        </main>
-      </section>
+        </div>
+      </main>
     </div>
   </div>
 

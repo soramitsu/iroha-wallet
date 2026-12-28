@@ -1,4 +1,4 @@
-export type NavGroup = "daily" | "grow" | "services" | "system";
+export type NavGroup = "daily" | "grow" | "civic" | "services" | "system";
 
 export type NavPlacement = "primary" | "footer" | "hidden";
 
@@ -8,6 +8,7 @@ export type AppIconName =
   | "receive"
   | "staking"
   | "governance"
+  | "courts"
   | "subscriptions"
   | "stats"
   | "explore"

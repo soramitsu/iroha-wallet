@@ -1,7 +1,8 @@
+import type { DelegationTerms } from "../types/staking";
+import { parseCanonicalQuantity } from "./quantity";
 import type {
   NexusLifecycleView,
   PublicLanePendingRewardView,
-  PublicLaneStakeShareView,
   PublicLaneValidatorRecordView,
 } from "@/types/iroha";
 
@@ -9,24 +10,14 @@ export type DataspaceLaneOption = {
   dataspaceId: string;
   laneId: number;
   alias: string;
-  validatorIds: string[];
 };
 
 export type DataspaceOption = {
   dataspaceId: string;
   lanes: DataspaceLaneOption[];
-  totalValidators: number;
 };
 
 const DECIMAL_PATTERN = /^\d+(\.\d+)?$/;
-
-const toNonNegativeInteger = (value: unknown): number | null => {
-  const numeric = Number(value);
-  if (!Number.isInteger(numeric) || numeric < 0) {
-    return null;
-  }
-  return numeric;
-};
 
 export const collectDataspaceOptions = (
   lifecycle: NexusLifecycleView | null | undefined,
@@ -34,12 +25,12 @@ export const collectDataspaceOptions = (
   const lanesByDataspace = new Map<string, Map<number, DataspaceLaneOption>>();
 
   for (const lane of lifecycle?.lanes ?? []) {
+    if (lane.visibility !== "public") continue;
     const byLane = lanesByDataspace.get(lane.dataspace_id) ?? new Map();
     byLane.set(lane.id, {
       dataspaceId: lane.dataspace_id,
       laneId: lane.id,
       alias: lane.alias,
-      validatorIds: [],
     });
     lanesByDataspace.set(lane.dataspace_id, byLane);
   }
@@ -53,13 +44,9 @@ export const collectDataspaceOptions = (
       const orderedLanes = [...lanesById.values()].sort(
         (left, right) => left.laneId - right.laneId,
       );
-      const totalValidators = new Set(
-        orderedLanes.flatMap((lane) => lane.validatorIds),
-      ).size;
       return {
         dataspaceId,
         lanes: orderedLanes,
-        totalValidators,
       };
     });
 };
@@ -80,18 +67,24 @@ export const chooseDefaultDataspaceId = (
 export const resolveLaneForDataspace = (
   options: DataspaceOption[],
   dataspaceId: string | null,
+  laneId: number | null = null,
 ): DataspaceLaneOption | null => {
   if (dataspaceId === null) return null;
   const dataspace = options.find(
     (option) => option.dataspaceId === dataspaceId,
   );
   if (!dataspace) return null;
-  return dataspace.lanes[0] ?? null;
+  return (
+    dataspace.lanes.find((lane) => lane.laneId === laneId) ??
+    dataspace.lanes[0] ??
+    null
+  );
 };
 
 export const pickDefaultValidator = (
   validators: PublicLaneValidatorRecordView[],
   currentValidator: string,
+  accountId: string,
 ): string => {
   if (currentValidator) {
     const currentExists = validators.some(
@@ -102,10 +95,16 @@ export const pickDefaultValidator = (
     }
   }
 
-  const firstActive = validators.find(
+  const eligible = validators.filter((entry) => acceptsStake(entry, accountId));
+  const firstActive = eligible.find(
     (validator) => validator.status.type === "Active",
   );
-  return firstActive?.validator ?? validators[0]?.validator ?? "";
+  return (
+    firstActive?.validator ??
+    eligible[0]?.validator ??
+    validators[0]?.validator ??
+    ""
+  );
 };
 
 const normalizeDecimalString = (value: string, label: string) => {
@@ -145,140 +144,6 @@ export const compareDecimalStrings = (left: string, right: string): number => {
   return leftFraction > rightFraction ? 1 : -1;
 };
 
-export const hasClaimableRewards = (
-  rewards: PublicLanePendingRewardView[] | null | undefined,
-): boolean => {
-  if (!Array.isArray(rewards) || rewards.length === 0) {
-    return false;
-  }
-  return rewards.some((reward) => {
-    try {
-      return compareDecimalStrings(String(reward.amount ?? "0"), "0") > 0;
-    } catch (_error) {
-      return false;
-    }
-  });
-};
-
-export type RewardApyEstimate = {
-  rewardAmount: number;
-  bondedAmount: number;
-  epochSpan: number;
-  apyPercent: number;
-};
-
-export const parseDecimalAmount = (value: unknown): number | null => {
-  const normalized = String(value ?? "").trim();
-  if (!DECIMAL_PATTERN.test(normalized)) {
-    return null;
-  }
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return null;
-  }
-  return parsed;
-};
-
-export const sumDecimalAmounts = (
-  values: Array<string | number | null | undefined>,
-): number =>
-  values.reduce<number>((total, value) => {
-    const parsed = parseDecimalAmount(value);
-    return parsed === null ? total : total + parsed;
-  }, 0);
-
-export const sumStakeShares = (
-  shares: PublicLaneStakeShareView[] | null | undefined,
-): number => {
-  if (!Array.isArray(shares)) {
-    return 0;
-  }
-  return sumDecimalAmounts(shares.map((share) => share.bonded));
-};
-
-export const sumRewardAmounts = (
-  rewards: PublicLanePendingRewardView[] | null | undefined,
-): number => {
-  if (!Array.isArray(rewards)) {
-    return 0;
-  }
-  return sumDecimalAmounts(rewards.map((reward) => reward.amount));
-};
-
-export const resolveRewardEpochSpan = (
-  rewards: PublicLanePendingRewardView[] | null | undefined,
-): number => {
-  if (!Array.isArray(rewards) || rewards.length === 0) {
-    return 0;
-  }
-  const ranges = rewards
-    .map((reward) => ({
-      last: toNonNegativeInteger(reward.last_claimed_epoch),
-      pending: toNonNegativeInteger(reward.pending_through_epoch),
-    }))
-    .filter(
-      (range): range is { last: number; pending: number } =>
-        range.last !== null && range.pending !== null,
-    );
-  if (!ranges.length) {
-    return 0;
-  }
-  const earliestLast = Math.min(...ranges.map((range) => range.last));
-  const latestPending = Math.max(...ranges.map((range) => range.pending));
-  return Math.max(0, latestPending - earliestLast);
-};
-
-export const calculateRewardApyEstimate = (input: {
-  rewards: PublicLanePendingRewardView[] | null | undefined;
-  bondedAmount: string | number | null | undefined;
-  epochDurationHours: number;
-}): RewardApyEstimate | null => {
-  const bondedAmount = parseDecimalAmount(input.bondedAmount);
-  const rewardAmount = sumRewardAmounts(input.rewards);
-  const epochSpan = resolveRewardEpochSpan(input.rewards);
-  if (
-    bondedAmount === null ||
-    bondedAmount <= 0 ||
-    rewardAmount <= 0 ||
-    epochSpan <= 0 ||
-    !Number.isFinite(input.epochDurationHours) ||
-    input.epochDurationHours <= 0
-  ) {
-    return null;
-  }
-
-  const elapsedHours = epochSpan * input.epochDurationHours;
-  const annualization = (365 * 24) / elapsedHours;
-  const apyPercent = (rewardAmount / bondedAmount) * annualization * 100;
-  if (!Number.isFinite(apyPercent) || apyPercent < 0) {
-    return null;
-  }
-  return {
-    rewardAmount,
-    bondedAmount,
-    epochSpan,
-    apyPercent,
-  };
-};
-
-export const extractValidatorCommissionBps = (
-  metadata: Record<string, unknown> | null | undefined,
-): number | null => {
-  if (!metadata) {
-    return null;
-  }
-  const commissionBps = metadata.commission_bps;
-  if (
-    typeof commissionBps === "number" &&
-    Number.isInteger(commissionBps) &&
-    commissionBps >= 0 &&
-    commissionBps <= 10_000
-  ) {
-    return commissionBps;
-  }
-  return null;
-};
-
 export const readValidatorEndpoint = (
   metadata: Record<string, unknown> | null | undefined,
 ): string => {
@@ -295,3 +160,56 @@ export const readValidatorEndpoint = (
   }
   return "";
 };
+
+// XOR amounts have up to nine decimal places. Keep all arithmetic exact.
+export const xorMinor = (literal: string): bigint => {
+  const { mantissa, scale } = parseCanonicalQuantity(literal);
+  if (scale > 9 || mantissa < 0n) throw new Error("Invalid XOR amount.");
+  return mantissa * 10n ** BigInt(9 - scale);
+};
+
+export const xorLiteral = (minor: bigint): string => {
+  const digits = minor.toString().padStart(10, "0");
+  return `${digits.slice(0, -9)}.${digits.slice(-9)}`.replace(/\.?0+$/u, "");
+};
+
+export const sumXor = (amounts: string[]) =>
+  xorLiteral(amounts.reduce((sum, amount) => sum + xorMinor(amount), 0n));
+
+// Convert user-entered percentages to whole basis points without rounding.
+export const commissionFromPercent = (
+  input: string,
+): DelegationTerms | null => {
+  const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/u.exec(input);
+  if (!match) return null;
+  const [, whole, fraction = ""] = match;
+  const commissionBps = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return commissionBps <= 10_000 ? { commissionBps } : null;
+};
+
+export const delegationTerms = (
+  metadata: Record<string, unknown>,
+): DelegationTerms | null => {
+  const commission = metadata.operator_commission_bps;
+  if (
+    Object.hasOwn(metadata, "delegation_limit_xor_minor") ||
+    typeof commission !== "number" ||
+    !Number.isInteger(commission) ||
+    commission < 0 ||
+    commission > 10_000
+  )
+    return null;
+  return { commissionBps: commission };
+};
+
+export const acceptsStake = (
+  validator: PublicLaneValidatorRecordView,
+  accountId: string,
+) =>
+  validator.authority_source === "staking" &&
+  ["Active", "PendingActivation"].includes(validator.status.type) &&
+  (validator.validator === accountId ||
+    delegationTerms(validator.metadata) !== null);
+
+export const hasClaimableRewards = (rewards: PublicLanePendingRewardView[]) =>
+  rewards.some((reward) => reward.claimable && xorMinor(reward.amount) > 0n);

@@ -1,10 +1,9 @@
 import {
+  SORA_XOR_ASSET_DEFINITION_ID,
   areAssetDefinitionIdsEquivalent,
   deriveAssetSymbol,
   formatAssetDefinitionLabel,
 } from "@/utils/assetId";
-
-const SORA_XOR_ASSET_DEFINITION_ID = "6TEAJqbb8oEPmLncoNiMRbLEK6tw";
 
 type Translate = (
   key: string,

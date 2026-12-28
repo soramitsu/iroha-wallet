@@ -8,7 +8,8 @@ export type ChainPreset = {
   connection: ConnectionConfig;
 };
 
-export const SORA_XOR_ASSET_DEFINITION_ID = "6TEAJqbb8oEPmLncoNiMRbLEK6tw";
+import { SORA_XOR_ASSET_DEFINITION_ID } from "../utils/assetId";
+export { SORA_XOR_ASSET_DEFINITION_ID };
 import {
   TAIRA_CHAIN_ID,
   TAIRA_NETWORK_PREFIX,

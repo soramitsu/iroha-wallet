@@ -8,11 +8,15 @@ import {
   TORII_CANONICAL_REQUEST_DOMAIN_TAG,
   verifyOffchainSignatureV1,
 } from "@iroha/iroha-js/connect-browser";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   IrohaConnectBoundary,
+  isIrohaConnectConfirmation,
   requireSameIrohaConnectWalletContext,
   type ConnectTransactionReviewResult,
   type IrohaConnectBoundaryDependencies,
+  type IrohaConnectSigningGuard,
   type IrohaConnectWalletContext,
 } from "../electron/irohaConnectBoundary";
 import {
@@ -32,7 +36,15 @@ import {
 import { TEST_TAIRA_NETWORK_ID as TAIRA_NETWORK_ID } from "./helpers/networkIdentityFixture";
 import { deriveAccountAddressView } from "../electron/accountAddress";
 import { sha256 } from "@noble/hashes/sha256";
-import type { RegisteredAccountSigningKey } from "../electron/offchainSigningKey";
+import {
+  buildConnectRawSigningMessageV1,
+  type RegisteredAccountSigningKey,
+} from "../electron/offchainSigningKey";
+import {
+  IrohaConnectKeyOperations,
+  type IrohaConnectAccountSecret,
+} from "../electron/irohaConnectKeyOperations";
+import { createIrohaConnectSigners } from "../electron/irohaConnectSigners";
 import {
   registeredWalletSigningKey,
   signingKeyResponseBody,
@@ -84,10 +96,11 @@ const NETWORK_ID = NetworkId.parse(TAIRA_NETWORK_ID);
 const exactSessionInput = (
   appKeyPair: { publicKeyHex: string; privateKeyHex: string },
   nonceByte: number,
+  networkId: string = TAIRA_NETWORK_ID,
 ) => {
   const nonce = Uint8Array.from({ length: 16 }, () => nonceByte);
   const preview = createConnectSessionPreview({
-    networkId: NETWORK_ID,
+    networkId: NetworkId.parse(networkId),
     nonce,
     appKeyPair: {
       publicKey: hexToBytes(appKeyPair.publicKeyHex),
@@ -101,7 +114,7 @@ const exactSessionInput = (
       appPublicKeyHex: appKeyPair.publicKeyHex,
       nonceBase64Url: Buffer.from(nonce).toString("base64url"),
       relayToken: "relay-secret",
-      requestedNetworkId: TAIRA_NETWORK_ID,
+      requestedNetworkId: networkId,
     },
   };
 };
@@ -124,9 +137,14 @@ const createHarness = (input?: {
   }));
   const authorize = vi.fn(input?.authorize ?? (async () => true));
   const sign = vi.fn(
-    async (context: IrohaConnectWalletContext, message: Uint8Array) => {
+    async (
+      context: IrohaConnectWalletContext,
+      message: Uint8Array,
+      guard: IrohaConnectSigningGuard,
+    ) => {
       void context;
       void message;
+      void guard;
       return { ...fakeSignature };
     },
   );
@@ -235,7 +253,11 @@ const activateSession = async (
 ): Promise<ActiveHarnessSession> => {
   const context = input.context ?? CONTEXT_A;
   const appKeyPair = generateConnectAppKeyPair();
-  const identity = exactSessionInput(appKeyPair, input.sidByte ?? 1);
+  const identity = exactSessionInput(
+    appKeyPair,
+    input.sidByte ?? 1,
+    context.networkId,
+  );
   const sid = identity.input.sid;
   boundary.setContext(context);
   const prepared = await boundary.prepareSession({
@@ -1781,7 +1803,10 @@ describe("IrohaConnect raw requests and the account's off-chain signing key", ()
     const rawSigning = createHarness();
     await activateSession(rawSigning.boundary);
     expect(rawSigning.walletSigningPublicKey).toHaveBeenCalledTimes(1);
-    expect(rawSigning.walletSigningPublicKey).toHaveBeenCalledWith(CONTEXT_A);
+    expect(rawSigning.walletSigningPublicKey).toHaveBeenCalledWith(
+      CONTEXT_A,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
     // After the user approved the session and the controller signed it.
     expect(rawSigning.sign.mock.invocationCallOrder[0]).toBeLessThan(
       rawSigning.walletSigningPublicKey.mock.invocationCallOrder[0]!,
@@ -2063,4 +2088,557 @@ describe("IrohaConnect transaction review off the calling thread", () => {
       Array.from(sha256(payload)),
     );
   });
+});
+
+/** A promise the test resolves: stands in for an inspection or vault read. */
+const gate = () => {
+  let release!: () => void;
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { opened, release };
+};
+
+describe("IrohaConnect signer cancellation guards", () => {
+  it("never hands an already-wiped approval preimage to the controller signer", async () => {
+    const { boundary, assertContext, accountPublicKey, sign } = createHarness();
+    boundary.setContext(CONTEXT_A);
+    const identity = exactSessionInput(generateConnectAppKeyPair(), 61);
+    const prepared = await boundary.prepareSession({
+      context: CONTEXT_A,
+      ...identity.input,
+      permissions: PERMISSIONS,
+    });
+    const inspection = gate();
+    assertContext.mockImplementationOnce(async (context) => {
+      await inspection.opened;
+      return { ...context };
+    });
+
+    const approval = boundary.approveSession(prepared);
+    await vi.waitFor(() => expect(assertContext).toHaveBeenCalledTimes(2));
+    // Reset and restore the same context while the pairing inspection runs:
+    // the context key matches again, but the pairing was disposed and wiped.
+    boundary.reset();
+    boundary.setContext(CONTEXT_A);
+    inspection.release();
+
+    await expect(approval).rejects.toThrow("stale");
+    expect(accountPublicKey).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it("lets the controller signer see a pairing reset before it signs", async () => {
+    const { boundary, sign } = createHarness();
+    boundary.setContext(CONTEXT_A);
+    const identity = exactSessionInput(generateConnectAppKeyPair(), 62);
+    const prepared = await boundary.prepareSession({
+      context: CONTEXT_A,
+      ...identity.input,
+      permissions: PERMISSIONS,
+    });
+    const vaultRead = gate();
+    let guard: IrohaConnectSigningGuard | undefined;
+    let signed = false;
+    sign.mockImplementationOnce(async (_context, _message, signerGuard) => {
+      guard = signerGuard;
+      await vaultRead.opened;
+      signerGuard.assertCurrent();
+      signed = true;
+      return { ...fakeSignature };
+    });
+
+    const approval = boundary.approveSession(prepared);
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(1));
+    // The signer received the intact preimage and a guard that still holds.
+    expect(sign.mock.calls[0]?.[1].some((byte) => byte !== 0)).toBe(true);
+    expect(guard?.signal.aborted).toBe(false);
+    expect(() => guard?.assertCurrent()).not.toThrow();
+
+    boundary.reset();
+    boundary.setContext(CONTEXT_A);
+    expect(guard?.signal.aborted).toBe(true);
+    expect(() => guard?.assertCurrent()).toThrow("stale");
+    vaultRead.release();
+
+    await expect(approval).rejects.toThrow("stale");
+    expect(signed).toBe(false);
+  });
+
+  it("cancels the raw signer when the session closes during its final read", async () => {
+    const { boundary, authorize, signRaw } = createHarness();
+    const session = await activateSession(boundary);
+    authorize.mockClear();
+    const vaultRead = gate();
+    let guard: IrohaConnectSigningGuard | undefined;
+    let signed = false;
+    signRaw.mockImplementationOnce(async (_context, _request, signerGuard) => {
+      guard = signerGuard;
+      await vaultRead.opened;
+      signerGuard.assertCurrent();
+      signed = true;
+      return { ...fakeSignature };
+    });
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload("example.test", Uint8Array.of(21)),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+
+    const approval = boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+    await vi.waitFor(() => expect(signRaw).toHaveBeenCalledTimes(1));
+    expect(() => guard?.assertCurrent()).not.toThrow();
+    const aborted = vi.fn();
+    guard?.signal.addEventListener("abort", aborted);
+
+    boundary.closeSession(session.sessionToken);
+    expect(aborted).toHaveBeenCalledTimes(1);
+    expect(() => guard?.assertCurrent()).toThrow(/closed or stale/u);
+    vaultRead.release();
+
+    await expect(approval).rejects.toThrow(/closed or stale/u);
+    expect(signed).toBe(false);
+  });
+
+  it("cancels the transaction signer when the account switches during its vault read", async () => {
+    const { boundary, sign } = createHarness();
+    const session = await activateSession(boundary);
+    const vaultRead = gate();
+    let guard: IrohaConnectSigningGuard | undefined;
+    let signed = false;
+    sign.mockImplementationOnce(async (_context, _message, signerGuard) => {
+      guard = signerGuard;
+      await vaultRead.opened;
+      signerGuard.assertCurrent();
+      signed = true;
+      return { ...fakeSignature };
+    });
+    const processed = await sendPayload(
+      boundary,
+      session,
+      txPayload(new TextEncoder().encode("exact payload bytes")),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+
+    const approval = boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+    await vi.waitFor(() => expect(sign).toHaveBeenCalledTimes(2));
+    expect(() => guard?.assertCurrent()).not.toThrow();
+
+    boundary.setContext(CONTEXT_B);
+    expect(guard?.signal.aborted).toBe(true);
+    expect(() => guard?.assertCurrent()).toThrow(
+      /active wallet context|closed or stale/u,
+    );
+    vaultRead.release();
+
+    await expect(approval).rejects.toThrow(
+      /active wallet context|closed or stale/u,
+    );
+    expect(signed).toBe(false);
+  });
+
+  it("gives each request a guard that expires with that request", async () => {
+    const { boundary, signRaw } = createHarness();
+    const session = await activateSession(boundary);
+    let guard: IrohaConnectSigningGuard | undefined;
+    signRaw.mockImplementationOnce(async (_context, _request, signerGuard) => {
+      guard = signerGuard;
+      signerGuard.assertCurrent();
+      return { ...fakeSignature };
+    });
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload("example.test", Uint8Array.of(22)),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+
+    const approved = await boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+
+    expect(approved.signed).toBe(true);
+    // A stale guard cannot authorize a later signature in the same session.
+    expect(guard).toBeDefined();
+    expect(() => guard?.assertCurrent()).toThrow(
+      "IrohaConnect request is no longer pending.",
+    );
+  });
+});
+
+/** Vectors the Rust data model and the JavaScript SDK both rebuild. */
+const sharedOffchainVector = (caseId: string) => {
+  // The current sibling Iroha checkout is the only fixture authority.
+  const sdkRepositoryRoot = resolve(process.cwd(), "../iroha");
+  const vector = (
+    JSON.parse(
+      readFileSync(
+        resolve(
+          sdkRepositoryRoot,
+          "fixtures/account/offchain_signing_vectors.json",
+        ),
+        "utf8",
+      ),
+    ).cases as Array<{
+      case_id: string;
+      network_id_hex: string;
+      account_i105: string;
+      account_public_key_multihash: string;
+      generation: number;
+      domain_tag: string;
+      bytes_hex: string;
+      message_hex: string;
+    }>
+  ).find((candidate) => candidate.case_id === caseId);
+  if (!vector) throw new Error(`Missing shared off-chain vector ${caseId}.`);
+  return vector;
+};
+
+describe("IrohaConnect empty raw payloads", () => {
+  it("shows an empty raw payload explicitly and signs an envelope the SDK verifies", async () => {
+    const { boundary, authorize, sign, signRaw } = createHarness();
+    const session = await activateSession(boundary);
+    authorize.mockClear();
+    sign.mockClear();
+    const empty = new Uint8Array();
+
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload("example.test", empty),
+    );
+    expect(processed).toMatchObject({
+      kind: "request",
+      requestType: "sign_request_raw",
+      domainTag: "example.test",
+      byteLength: 0,
+      payloadPreviewHex: "",
+      review: null,
+    });
+    if (processed.kind !== "request") return;
+
+    const approved = await boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+
+    expect(approved.signed).toBe(true);
+    // The user is shown exactly zero bytes, and the native schema takes it.
+    const confirmation = authorize.mock.calls[0]?.[0];
+    expect(confirmation).toMatchObject({
+      kind: "sign_request_raw",
+      domainTag: "example.test",
+      byteLength: 0,
+      payloadPreviewHex: "",
+    });
+    expect(isIrohaConnectConfirmation(confirmation)).toBe(true);
+    expect(signRaw.mock.calls[0]?.[1].bytes).toHaveLength(0);
+    expect(sign).not.toHaveBeenCalled();
+
+    const signature = replySignature(
+      decryptResponse(session, approved.frameBase64),
+    );
+    expect(
+      sdkVerifiesRawReply({
+        signature,
+        purpose: OffchainSignaturePurposeV1.CONNECT_RAW,
+        domainTag: "example.test",
+        bytes: empty,
+      }),
+    ).toBe(true);
+    // The envelope binds the zero length: no other payload or tag verifies.
+    expect(
+      sdkVerifiesRawReply({
+        signature,
+        purpose: OffchainSignaturePurposeV1.CONNECT_RAW,
+        domainTag: "example.test",
+        bytes: Uint8Array.of(0),
+      }),
+    ).toBe(false);
+    expect(
+      sdkVerifiesRawReply({
+        signature,
+        purpose: OffchainSignaturePurposeV1.CONNECT_RAW,
+        domainTag: "example.tes",
+        bytes: empty,
+      }),
+    ).toBe(false);
+  });
+
+  it("carries the SDK empty-bytes vector through the boundary to its exact envelope", async () => {
+    const vector = sharedOffchainVector("empty-bytes");
+    expect(vector.bytes_hex).toBe("");
+    const context: IrohaConnectWalletContext = {
+      toriiUrl: "https://minamoto.sora.org",
+      chainId: "00000000-0000-0000-0000-000000000000",
+      networkPrefix: 753,
+      networkId: NetworkId.fromBytes(
+        Buffer.from(vector.network_id_hex, "hex"),
+      ).toString(),
+      accountId: vector.account_i105,
+    };
+    const signingKey = {
+      ...REGISTERED_SIGNING_KEY,
+      generation: vector.generation,
+    };
+    const { boundary, accountPublicKey, authorize, signRaw } = createHarness({
+      resolveAccountSigningKey: async () => ({ ...signingKey }),
+    });
+    accountPublicKey.mockResolvedValue(
+      vector.account_public_key_multihash.replace(/^ed0120/u, "").toLowerCase(),
+    );
+    const envelopes: string[] = [];
+    signRaw.mockImplementation(async (signerContext, request, guard) => {
+      guard.assertCurrent();
+      envelopes.push(
+        bytesToHex(
+          buildConnectRawSigningMessageV1({
+            networkId: signerContext.networkId,
+            networkPrefix: signerContext.networkPrefix,
+            accountId: signerContext.accountId,
+            generation: request.signingKey.generation,
+            domainTag: request.domainTag,
+            bytes: request.bytes,
+          }),
+        ),
+      );
+      return { ...fakeSignature };
+    });
+    const session = await activateSession(boundary, {
+      context,
+      permissions: {
+        methods: ["sign_raw"],
+        events: [],
+        resources: [vector.domain_tag],
+      },
+    });
+    authorize.mockClear();
+
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload(
+        vector.domain_tag,
+        Uint8Array.from(Buffer.from(vector.bytes_hex, "hex")),
+      ),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+    expect(processed.byteLength).toBe(0);
+    const approved = await boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+
+    expect(approved.signed).toBe(true);
+    expect(isIrohaConnectConfirmation(authorize.mock.calls[0]?.[0])).toBe(true);
+    expect(envelopes).toEqual([vector.message_hex]);
+  });
+
+  it("still refuses an empty transaction payload before review or prompt", async () => {
+    const { boundary, authorize, reviewTransaction, sign } = createHarness();
+    const session = await activateSession(boundary);
+    authorize.mockClear();
+    sign.mockClear();
+
+    const processed = await sendPayload(
+      boundary,
+      session,
+      txPayload(new Uint8Array()),
+    );
+
+    expect(processed.kind).toBe("response");
+    if (processed.kind !== "response") return;
+    expect(decryptResponse(session, processed.frameBase64)).toMatchObject({
+      type: "sign_result_err",
+      code: "INVALID_REQUEST",
+    });
+    expect(reviewTransaction).not.toHaveBeenCalled();
+    expect(authorize).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  });
+});
+
+describe("IrohaConnect production signers with main-process key operations", () => {
+  /**
+   * The preload signers wired to the main-process key operations as over IPC
+   * (each request and result is structured-cloned). Only account A has a
+   * vault entry. `holdVaultRead` keeps one vault read open, after `skip`
+   * others, and records whether the secret is read after it.
+   */
+  const productionBoundary = () => {
+    let hold: { skip: number; opened: Promise<void> } | null = null;
+    const secretReadsAfterHold: string[] = [];
+    const keyOperations = new IrohaConnectKeyOperations({
+      readAccountSecret: async (accountId) => {
+        const held = hold && hold.skip-- === 0 ? hold : null;
+        if (held) {
+          hold = null;
+          await held.opened;
+        }
+        const secret: IrohaConnectAccountSecret = {
+          get privateKeyHex() {
+            if (held) secretReadsAfterHold.push(accountId);
+            return ACCOUNT_A_PRIVATE_KEY.toString("hex");
+          },
+          signingAlgorithm: "ed25519",
+        };
+        return accountId === ACCOUNT_A ? secret : null;
+      },
+    });
+    const run = vi.fn(async (request: unknown) =>
+      structuredClone(await keyOperations.run(structuredClone(request))),
+    );
+    const cancel = vi.fn((operationId: string) =>
+      keyOperations.cancel({ operationId }),
+    );
+    const boundary = new IrohaConnectBoundary({
+      ...createIrohaConnectSigners({
+        assertContext: async (context) => ({ ...context }),
+        invokeKeyOperation: run,
+        cancelKeyOperation: cancel,
+        fetchAccountSigningKey: async () => ({ ...REGISTERED_SIGNING_KEY }),
+      }),
+      // As main does: Approve in the native dialog records the one key use.
+      authorize: async (confirmation) => {
+        keyOperations.recordApproval(
+          structuredClone(confirmation),
+          keyOperations.approvalEpoch,
+        );
+        return true;
+      },
+      reviewTransaction: () => {
+        throw new Error("No transaction is reviewed in this test.");
+      },
+    });
+    const holdVaultRead = (skip = 0) => {
+      const { opened, release } = gate();
+      hold = { skip, opened };
+      return release;
+    };
+    return { boundary, run, cancel, holdVaultRead, secretReadsAfterHold };
+  };
+
+  const kinds = (run: ReturnType<typeof productionBoundary>["run"]) =>
+    run.mock.calls.map(([request]) => (request as { kind: string }).kind);
+
+  it("pairs and answers a raw request with keys that never leave main", async () => {
+    const { boundary, run } = productionBoundary();
+    const session = await activateSession(boundary);
+    const bytes = new TextEncoder().encode("sign in to example.test");
+
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload("example.test", bytes),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+    const approved = await boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+
+    expect(approved.signed).toBe(true);
+    expect(
+      sdkVerifiesRawReply({
+        signature: replySignature(
+          decryptResponse(session, approved.frameBase64),
+        ),
+        purpose: OffchainSignaturePurposeV1.CONNECT_RAW,
+        domainTag: "example.test",
+        bytes,
+      }),
+    ).toBe(true);
+    // Pairing (account key, then its signature), the session's signing key,
+    // then the raw reply; results carry only public material or signatures.
+    expect(kinds(run)).toEqual([
+      "controller_public_key",
+      "controller_signature",
+      "offchain_public_key",
+      "offchain_signature",
+    ]);
+    for (const entry of run.mock.results) {
+      expect(JSON.stringify(await entry.value)).not.toContain(
+        ACCOUNT_A_PRIVATE_KEY.toString("hex"),
+      );
+    }
+  });
+
+  it("stops in main before the key is used when the session closes during the vault read", async () => {
+    const { boundary, run, cancel, holdVaultRead, secretReadsAfterHold } =
+      productionBoundary();
+    const session = await activateSession(boundary);
+    const processed = await sendPayload(
+      boundary,
+      session,
+      rawPayload("example.test", Uint8Array.of(31)),
+    );
+    if (processed.kind !== "request") {
+      throw new Error("Expected an IrohaConnect signing request.");
+    }
+    const releaseVault = holdVaultRead();
+
+    const approval = boundary.approveRequest({
+      sessionToken: session.sessionToken,
+      requestToken: processed.requestToken,
+    });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(4));
+    expect(kinds(run)[3]).toBe("offchain_signature");
+
+    boundary.closeSession(session.sessionToken);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    releaseVault();
+
+    await expect(approval).rejects.toThrow(/closed or stale/u);
+    await expect(run.mock.results[3]?.value).rejects.toThrow("cancelled");
+    expect(secretReadsAfterHold).toEqual([]);
+  });
+
+  it.each([
+    ["reads the account key", 0, "controller_public_key"],
+    ["signs the pairing", 1, "controller_signature"],
+  ])(
+    "stops in main before it %s when the pairing is reset during that vault read",
+    async (_step, index, kind) => {
+      const { boundary, run, cancel, holdVaultRead, secretReadsAfterHold } =
+        productionBoundary();
+      boundary.setContext(CONTEXT_A);
+      const identity = exactSessionInput(generateConnectAppKeyPair(), 78);
+      const prepared = await boundary.prepareSession({
+        context: CONTEXT_A,
+        ...identity.input,
+        permissions: PERMISSIONS,
+      });
+      const releaseVault = holdVaultRead(index);
+
+      const approval = boundary.approveSession(prepared);
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(index + 1));
+      expect(kinds(run)[index]).toBe(kind);
+      boundary.reset();
+      boundary.setContext(CONTEXT_A);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      releaseVault();
+
+      await expect(approval).rejects.toThrow("stale");
+      await expect(run.mock.results[index]?.value).rejects.toThrow("cancelled");
+      expect(secretReadsAfterHold).toEqual([]);
+    },
+  );
 });

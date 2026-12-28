@@ -143,6 +143,27 @@ describe("public testnet preflight", () => {
     );
   });
 
+  it.each([
+    "GET /v1/gov/capabilities",
+    "GET /v1/gov/citizenship/release",
+    "GET /v1/gov/referenda",
+    "GET /v1/gov/parliament/attempts",
+    "GET /v1/gov/escrows",
+    "GET /v1/gov/escrows/{escrow_id}",
+    "GET /v1/gov/court/disputes",
+  ])(
+    "detects missing %s in OpenAPI without signing a request",
+    async (missing) => {
+      const { requests, fetchImpl } = fixture({ missing });
+      const report = await runPublicTestnetPreflight({ fetchImpl });
+      expect(report.public_preflight_passed).toBe(false);
+      expect(report.checks.operations.missing).toEqual([missing]);
+      expect(requests.some(({ path }) => path.startsWith("/v1/gov/"))).toBe(
+        false,
+      );
+    },
+  );
+
   it("fails when an offline operation is absent or node admission is not Ready", async () => {
     const missing =
       "GET /v1/kagemusha/{scheme}/wallets/{wallet}/loads/{request}/finality";

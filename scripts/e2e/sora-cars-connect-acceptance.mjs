@@ -1008,6 +1008,7 @@ const ENDPOINT_FEATURES = Object.freeze([
   "assetTransfers",
   "kaigiMeetings",
   "governanceWrites",
+  "courtWrites",
   "stakingWrites",
   "subscriptionWrites",
   "soraCloudLeases",
