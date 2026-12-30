@@ -1,0 +1,2 @@
+"NSCameraUsageDescription" = "QRコードの読み取りと、参加中の会議で映像を送るために使います。";
+"NSMicrophoneUsageDescription" = "参加中の会議で音声を送るために使います。";

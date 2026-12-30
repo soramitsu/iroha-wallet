@@ -17,6 +17,14 @@ Four wallets that share one design and one set of rules: `js/` (Electron + Vue),
   works through the live service and a test covers it.
 - One recovery phrase gives the same account in every app. The shared vectors keep
   that true.
+- The native apps write and read instructions only through `wallet-codec/`, which
+  wraps the Rust code behind the desktop wallet's addon. Never write Norito by
+  hand in Swift or Kotlin. `design/*-vectors.json` holds every app to the same
+  bytes; rewrite `instruction-vectors.json` with `UPDATE_VECTORS=1 npx vitest run
+  tests/instructionVectors.spec.ts` in `js/`.
+- `kaigi-media/call.html` carries sound and picture for the native apps. It gets
+  no secrets and must keep working with `js/src/views/KaigiView.vue` at the other
+  end.
 - Sample builds use made-up data, say so on screen, and do not contain the live
   service. Live builds never fall back to sample data.
 - Native bridges made by `scripts/` are local Debug builds. Never ship them.

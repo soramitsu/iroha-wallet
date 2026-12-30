@@ -1,0 +1,27 @@
+# The real app on the Iroha SDK. See project.yml.
+packages:
+  WalletSDK:
+    path: ../wallet-kit/SDK
+
+targets:
+  IrohaWallet:
+    templates: [App]
+    settings:
+      base:
+        PRODUCT_NAME: Iroha Wallet
+        PRODUCT_MODULE_NAME: IrohaWallet
+        PRODUCT_BUNDLE_IDENTIFIER: jp.co.soramitsu.irohawallet.macos
+        INFOPLIST_FILE: Links.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Iroha Wallet
+        CODE_SIGN_ENTITLEMENTS: App/Wallet.entitlements
+    dependencies:
+      - package: WalletKit
+        products: [WalletUI, WalletCore]
+      - package: WalletSDK
+        product: WalletSDK
+
+schemes:
+  Iroha Wallet:
+    build:
+      targets:
+        IrohaWallet: all

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob: mediastream:"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Kaigi</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      video {
+        position: absolute;
+        background: transparent;
+      }
+      video[hidden] {
+        display: none;
+      }
+      #remote {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      #local {
+        right: calc(12px + env(safe-area-inset-right));
+        top: calc(12px + env(safe-area-inset-top));
+        width: 28%;
+        max-width: 180px;
+        border-radius: 12px;
+        transform: scaleX(-1);
+        object-fit: cover;
+      }
+      body.preview #local {
+        inset: 0;
+        width: 100%;
+        max-width: none;
+        height: 100%;
+        border-radius: 0;
+      }
+    </style>
+  </head>
+  <body class="preview">
+    <video id="remote" autoplay playsinline hidden></video>
+    <video id="local" autoplay playsinline muted hidden></video>
+    <script>
+      "use strict";
+      /*
+       * The sound and picture of a Kaigi call, for the macOS, iOS and Android
+       * wallets. It follows js/src/views/KaigiView.vue, so either side of a call
+       * can be any of the four apps. The app draws every control around it.
+       *
+       * The app calls kaigi.receive('{"id":1,"op":"offer"}'). The page answers
+       * {"id":1,"value":...} or {"id":1,"error":"NotAllowedError"}, and reports
+       * {"state":{...}} whenever something changes. This page never sees a key,
+       * an invite secret or an account, and it cannot open a network request.
+       *
+       * Show the page on screen before the first operation. WebKit answers
+       * getUserMedia only in a visible window and suspends a hidden page, so the
+       * app must also put a time limit on every request.
+       */
+      const kaigi = (() => {
+        const ICE_SERVERS = [
+          { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+        ];
+        const ICE_GATHERING_TIMEOUT_MS = 7000;
+        const VIDEO_WATCH_INTERVAL_MS = 1000;
+        const VIDEO_STALL_MS = 2500;
+
+        const localView = document.getElementById("local");
+        const remoteView = document.getElementById("remote");
+        let peer = null;
+        let localStream = null;
+        let remoteStream = null;
+        let microphone = false;
+        let camera = false;
+        let facing = "user";
+        let remoteVideo = false;
+        let watchTimer = 0;
+        let lastState = "";
+
+        const post = (message) => {
+          const text = JSON.stringify(message);
+          if (window.webkit?.messageHandlers?.kaigi) {
+            window.webkit.messageHandlers.kaigi.postMessage(text);
+          } else if (window.KaigiHost) {
+            window.KaigiHost.postMessage(text);
+          } else {
+            window.parent.postMessage(text, "*");
+          }
+        };
+
+        const report = () => {
+          const state = {
+            connection: peer?.connectionState ?? "idle",
+            microphone,
+            camera,
+            remoteVideo,
+          };
+          document.body.classList.toggle("preview", !remoteVideo);
+          localView.hidden = !camera;
+          remoteView.hidden = !remoteVideo;
+          const text = JSON.stringify(state);
+          if (text !== lastState) {
+            lastState = text;
+            post({ state });
+          }
+        };
+
+        const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
+
+        const setLocal = (stream) => {
+          localStream = stream;
+          localView.srcObject = stream;
+          stream?.getAudioTracks().forEach((track) => {
+            track.enabled = microphone;
+          });
+        };
+
+        const openMicrophone = async () => {
+          if (localStream) return;
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          setLocal(stream);
+        };
+
+        const videoTransceiver = () =>
+          peer?.getTransceivers().find((item) => item.receiver.track.kind === "video");
+
+        const sendCamera = (track) => videoTransceiver()?.sender.replaceTrack(track);
+
+        const openCamera = async () => {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: facing },
+          });
+          setLocal(
+            new MediaStream([...(localStream?.getAudioTracks() ?? []), ...stream.getVideoTracks()]),
+          );
+          await sendCamera(stream.getVideoTracks()[0]);
+        };
+
+        // Stops the camera itself, not only its frames, so its light goes out.
+        const closeCamera = async () => {
+          const audio = localStream?.getAudioTracks() ?? [];
+          localStream?.getVideoTracks().forEach((track) => track.stop());
+          setLocal(audio.length ? new MediaStream(audio) : null);
+          await sendCamera(null);
+        };
+
+        // Browsers rarely report that the other camera went off; frames just stop.
+        const watchRemoteVideo = (watched) => {
+          let frames = -1;
+          let changedAt = 0;
+          clearInterval(watchTimer);
+          watchTimer = setInterval(async () => {
+            const receiver = watched.getReceivers().find((item) => item.track.kind === "video");
+            if (!receiver || watched !== peer) return;
+            let decoded = 0;
+            (await receiver.getStats()).forEach((item) => {
+              if (item.type === "inbound-rtp" && item.kind === "video") {
+                decoded = item.framesDecoded ?? 0;
+              }
+            });
+            if (watched !== peer) return;
+            if (decoded > 0 && decoded !== frames) {
+              frames = decoded;
+              changedAt = Date.now();
+            }
+            remoteVideo = changedAt > 0 && Date.now() - changedAt < VIDEO_STALL_MS;
+            report();
+          }, VIDEO_WATCH_INTERVAL_MS);
+        };
+
+        const hangUp = () => {
+          clearInterval(watchTimer);
+          const closing = peer;
+          peer = null;
+          closing?.close();
+          stopTracks(localStream);
+          stopTracks(remoteStream);
+          setLocal(null);
+          remoteStream = null;
+          remoteView.srcObject = null;
+          microphone = camera = remoteVideo = false;
+          report();
+        };
+
+        // Every call starts muted with the camera off, even after a preview.
+        const openPeer = async () => {
+          hangUp();
+          await openMicrophone();
+          const next = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+          peer = next;
+          localStream.getTracks().forEach((track) => next.addTrack(track, localStream));
+          next.onconnectionstatechange = () => {
+            if (next !== peer) return;
+            if (next.connectionState === "connected") watchRemoteVideo(next);
+            report();
+          };
+          next.ontrack = (event) => {
+            if (next !== peer) return;
+            remoteStream ??= new MediaStream();
+            if (!remoteStream.getTrackById(event.track.id)) remoteStream.addTrack(event.track);
+            remoteView.srcObject = remoteStream;
+          };
+          report();
+          return next;
+        };
+
+        // The whole description travels in one packet, so wait for its addresses.
+        const describe = async (current, description) => {
+          await current.setLocalDescription(description);
+          await new Promise((resolve) => {
+            const timer = setTimeout(resolve, ICE_GATHERING_TIMEOUT_MS);
+            const check = () => {
+              if (current.iceGatheringState !== "complete") return;
+              clearTimeout(timer);
+              resolve();
+            };
+            current.addEventListener("icegatheringstatechange", check);
+            check();
+          });
+          if (current !== peer || !current.localDescription?.sdp) throw new Error("Cancelled");
+          return { type: current.localDescription.type, sdp: current.localDescription.sdp };
+        };
+
+        const requireDescription = (value, type) => {
+          if (value?.type !== type || typeof value.sdp !== "string" || !value.sdp) {
+            throw new Error("InvalidDescription");
+          }
+          return { type, sdp: value.sdp };
+        };
+
+        const operations = {
+          offer: async () => {
+            const current = await openPeer();
+            // Reserves a picture, so turning the camera on later needs no new offer.
+            current.addTransceiver("video", { direction: "sendrecv", streams: [localStream] });
+            return describe(current, await current.createOffer());
+          },
+          answer: async ({ description }) => {
+            const offer = requireDescription(description, "offer");
+            const current = await openPeer();
+            await current.setRemoteDescription(offer);
+            const video = videoTransceiver();
+            if (video?.direction === "recvonly") video.direction = "sendrecv";
+            return describe(current, await current.createAnswer());
+          },
+          accept: async ({ description }) => {
+            if (!peer?.localDescription) throw new Error("NoCall");
+            await peer.setRemoteDescription(requireDescription(description, "answer"));
+          },
+          microphone: async ({ on }) => {
+            microphone = on === true;
+            if (microphone) await openMicrophone();
+            localStream?.getAudioTracks().forEach((track) => {
+              track.enabled = microphone;
+            });
+          },
+          camera: async ({ on }) => {
+            if (on === true) await openCamera();
+            else await closeCamera();
+            camera = on === true;
+          },
+          flip: async () => {
+            facing = facing === "user" ? "environment" : "user";
+            localView.style.transform = facing === "user" ? "" : "none";
+            if (camera) {
+              await closeCamera();
+              await openCamera();
+            }
+          },
+          hangUp: async () => hangUp(),
+        };
+
+        const receive = async (text) => {
+          const { id, op, ...input } = JSON.parse(text);
+          try {
+            if (!Object.hasOwn(operations, op)) throw new Error("UnknownOperation");
+            const value = (await operations[op](input)) ?? null;
+            report();
+            post({ id, value });
+          } catch (error) {
+            report();
+            post({ id, error: error?.name === "Error" ? error.message : (error?.name ?? "Error") });
+          }
+        };
+
+        addEventListener("pagehide", hangUp);
+        return { receive };
+      })();
+    </script>
+  </body>
+</html>

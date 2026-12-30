@@ -445,9 +445,6 @@
   "At least {amount}.": {
     "ja-JP": "{amount} 以上を入力してください。"
   },
-  "Bridge routes and recent messages": {
-    "ja-JP": "ブリッジのルートと最近のメッセージ"
-  },
   "Connecting apps is not in this app yet": {
     "ja-JP": "このアプリはまだアプリ連携に対応していません"
   },

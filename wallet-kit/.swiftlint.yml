@@ -1,0 +1,28 @@
+# swiftlint lint --config wallet-kit/.swiftlint.yml wallet-kit ios macos
+excluded:
+  - "**/.build"
+  - "**/Generated"
+disabled_rules:
+  # The code is laid out as swift-format does it, and these two disagree with it.
+  - opening_brace
+  - trailing_comma
+  # Text from a server may hold anything, and it is only shown.
+  - optional_data_string_conversion
+  # `t()` returns text. The rule takes it for a call without a result.
+  - void_function_in_ternary
+large_tuple: 3
+function_parameter_count: 8
+line_length:
+  warning: 120
+  # A key must be one plain literal, because the generator looks for it.
+  excluded_lines_patterns: ['t\("']
+# Screens and wire formats are long lists rather than logic.
+file_length: 600
+function_body_length: 70
+cyclomatic_complexity:
+  ignores_case_statements: true
+nesting:
+  type_level: 3
+identifier_name:
+  allowed_symbols: ["_"]
+  min_length: 1

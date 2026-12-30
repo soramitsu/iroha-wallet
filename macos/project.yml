@@ -1,0 +1,69 @@
+name: IrohaWallet
+
+# Xcode resolves every package of a project, and the Iroha SDK does not resolve
+# without its native bridge. So the real app joins the project only on request:
+#   xcodegen                    the sample app, which needs no SDK
+#   WITH_SDK=true xcodegen      the sample app and the real one
+include:
+  - path: live.yml
+    enable: ${WITH_SDK}
+
+options:
+  bundleIdPrefix: jp.co.soramitsu.irohawallet
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+packages:
+  WalletKit:
+    path: ../wallet-kit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    # Signs for this Mac only. A release needs a team and a provisioning profile,
+    # which also gives the wallet its place in the data protection keychain.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+
+targetTemplates:
+  App:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan codes, and show your picture in the meetings you start or join.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Carry your voice in the meetings you start or join.
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.finance
+
+targets:
+  IrohaWalletSample:
+    templates: [App]
+    sources:
+      - Sample
+    settings:
+      base:
+        PRODUCT_NAME: Iroha Wallet Sample
+        PRODUCT_MODULE_NAME: IrohaWalletSample
+        PRODUCT_BUNDLE_IDENTIFIER: jp.co.soramitsu.irohawallet.macos.sample
+        INFOPLIST_KEY_CFBundleDisplayName: Iroha Wallet Sample
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) SAMPLE
+        CODE_SIGN_ENTITLEMENTS: Sample/Sample.entitlements
+    dependencies:
+      - package: WalletKit
+        products: [WalletUI, WalletCore, WalletSample]
+
+schemes:
+  Iroha Wallet Sample:
+    build:
+      targets:
+        IrohaWalletSample: all

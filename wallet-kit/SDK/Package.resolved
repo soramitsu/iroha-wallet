@@ -1,0 +1,15 @@
+{
+  "originHash" : "4e04b856232b77beb5d9cf6ea6746dab61f5559f4ceccb9a3c9ee2c45f9d004e",
+  "pins" : [
+    {
+      "identity" : "abseil-cpp-swiftpm",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bourdakos1/abseil-cpp-SwiftPM.git",
+      "state" : {
+        "branch" : "jan-lts",
+        "revision" : "ecabd65f38702137240fd2599f710b0f5cd89cf1"
+      }
+    }
+  ],
+  "version" : 3
+}
