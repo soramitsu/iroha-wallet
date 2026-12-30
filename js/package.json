@@ -16,6 +16,7 @@
     "build:vpn:linux-controller": "node scripts/build-vpn-controllers.mjs --platform linux",
     "build:vpn:macos-controller": "node scripts/build-vpn-controllers.mjs --platform darwin",
     "preview": "electron-vite preview",
+    "preview:ui": "vite --config preview/vite.config.ts",
     "dist": "npm run build && npm run build:vpn:controllers && electron-builder",
     "dist:release": "npm run verify && npm run dist",
     "dist:mac": "npm run build && npm run build:vpn:macos-controller && electron-builder --mac",

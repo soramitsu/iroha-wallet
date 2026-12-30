@@ -52,7 +52,12 @@
 
         <details ref="utilityMenu" class="utility-menu">
           <summary class="utility-menu-trigger" :aria-label="t('Account')">
-            <AppIcon name="account" />
+            <KamonCrest
+              v-if="session.activeAccountId"
+              :id="session.activeAccountId"
+              size="sm"
+            />
+            <AppIcon v-else name="account" />
             <span class="utility-menu-account">
               {{ activeAccountLabel || t("Navigate") }}
             </span>
@@ -178,6 +183,7 @@ import IrohaLogo from "@/assets/iroha_logo.svg";
 import SakuraScene from "@/components/SakuraScene.vue";
 import AccountSwitcher from "@/components/AccountSwitcher.vue";
 import AppIcon from "@/components/AppIcon.vue";
+import KamonCrest from "@/components/KamonCrest.vue";
 import AppNavigation from "@/components/AppNavigation.vue";
 import HeaderIrohaConnectButton from "@/components/HeaderIrohaConnectButton.vue";
 import { AppDialog, AppIconButton } from "@/components/ui";

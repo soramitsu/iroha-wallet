@@ -1,0 +1,90 @@
+[
+  {
+    "id": "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
+    "tone": "shu",
+    "petals": 5,
+    "shape": "sakura",
+    "center": "ring",
+    "frame": "thin"
+  },
+  {
+    "id": "",
+    "tone": "yamabuki",
+    "petals": 5,
+    "shape": "sakura",
+    "center": "ring",
+    "frame": "thick"
+  },
+  {
+    "id": "a",
+    "tone": "fuji",
+    "petals": 6,
+    "shape": "leaf",
+    "center": "dot",
+    "frame": "thick"
+  },
+  {
+    "id": "rose",
+    "tone": "sakura",
+    "petals": 5,
+    "shape": "leaf",
+    "center": "open",
+    "frame": "none"
+  },
+  {
+    "id": "sakura",
+    "tone": "yamabuki",
+    "petals": 8,
+    "shape": "sakura",
+    "center": "ring",
+    "frame": "none"
+  },
+  {
+    "id": "日本",
+    "tone": "ai",
+    "petals": 8,
+    "shape": "diamond",
+    "center": "ring",
+    "frame": "thin"
+  },
+  {
+    "id": "61CtjvNd9T3THAR65GsMVHr82Bjc",
+    "tone": "ai",
+    "petals": 8,
+    "shape": "round",
+    "center": "dot",
+    "frame": "thick"
+  },
+  {
+    "id": "xor#universal",
+    "tone": "yamabuki",
+    "petals": 8,
+    "shape": "round",
+    "center": "open",
+    "frame": "none"
+  },
+  {
+    "id": "testu6b2JYoMAFwQ",
+    "tone": "fuji",
+    "petals": 3,
+    "shape": "leaf",
+    "center": "open",
+    "frame": "thin"
+  },
+  {
+    "id": "val#sora",
+    "tone": "ai",
+    "petals": 8,
+    "shape": "round",
+    "center": "dot",
+    "frame": "thick"
+  },
+  {
+    "id": "🌸",
+    "tone": "sakura",
+    "petals": 6,
+    "shape": "diamond",
+    "center": "open",
+    "frame": "thick"
+  }
+]

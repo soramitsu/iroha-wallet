@@ -13,6 +13,10 @@
         { value: 'add', label: t('Add another wallet') },
       ]"
     />
+    <DawnStage
+      v-if="isFirstLaunch && onboardingStage === 'identity'"
+      class="setup-welcome"
+    />
     <div v-if="showSetupWizard" class="account-wizard focused-onboarding">
       <header v-if="!generatedIdentity" class="setup-heading">
         <SegmentedControl
@@ -232,6 +236,7 @@
           :key="account.accountId"
           class="account-row"
         >
+          <KamonCrest :id="account.accountId" />
           <div>
             <p class="account-name">
               {{ getAccountLabel(account) }}
@@ -312,6 +317,8 @@ import RecoveryBackupStep from "@/components/RecoveryBackupStep.vue";
 import EncryptedBackupDialog from "@/components/EncryptedBackupDialog.vue";
 import SegmentedControl from "@/components/ui/SegmentedControl.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import DawnStage from "@/components/DawnStage.vue";
+import KamonCrest from "@/components/KamonCrest.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { useSessionStore } from "@/stores/session";
 import {
@@ -937,6 +944,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.setup-welcome {
+  height: 220px;
+  margin-bottom: var(--space-6);
+}
 .focused-onboarding {
   max-width: 740px;
   margin-inline: auto;
@@ -1115,7 +1126,7 @@ onBeforeUnmount(() => {
 
 .account-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 16px 0;

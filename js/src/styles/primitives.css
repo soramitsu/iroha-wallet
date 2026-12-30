@@ -12,7 +12,7 @@ a.secondary,
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--color-text-on-accent);
-  background: var(--color-accent-fill);
+  background: var(--fill-accent);
   box-shadow: var(--shadow-control);
   font-weight: 700;
   line-height: 1.2;
@@ -125,6 +125,7 @@ button.danger:hover:not(:disabled),
 
 .ui-button {
   font: inherit;
+  font-weight: 700;
 }
 
 .ui-button-sm {
@@ -134,12 +135,18 @@ button.danger:hover:not(:disabled),
 }
 
 .ui-button-lg {
-  min-height: 50px;
-  padding: 13px 20px;
+  min-height: 52px;
+  padding: 14px 24px;
+  border-radius: 16px;
 }
 
 .ui-button-icon {
   flex: 0 0 auto;
+  display: grid;
+}
+
+.ui-button-primary:not(:disabled, [aria-disabled="true"]) {
+  box-shadow: var(--glow-accent);
 }
 
 .ui-icon-button {
@@ -1120,6 +1127,146 @@ button.card:active:not(:disabled),
 .qr-payload {
   max-width: 100%;
   overflow: auto;
+}
+
+/* A crest helps people recognise an ID; the ID or name always sits beside it. */
+.kamon-crest {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: block;
+  overflow: visible;
+  --crest-mark: var(--kamon-shu);
+  --crest-field: var(--kamon-shu-field);
+}
+
+.kamon-crest-sm {
+  width: 26px;
+  height: 26px;
+}
+
+.kamon-crest-lg {
+  width: 56px;
+  height: 56px;
+}
+
+.kamon-sakura {
+  --crest-mark: var(--kamon-sakura);
+  --crest-field: var(--kamon-sakura-field);
+}
+
+.kamon-fuji {
+  --crest-mark: var(--kamon-fuji);
+  --crest-field: var(--kamon-fuji-field);
+}
+
+.kamon-ai {
+  --crest-mark: var(--kamon-ai);
+  --crest-field: var(--kamon-ai-field);
+}
+
+.kamon-wakatake {
+  --crest-mark: var(--kamon-wakatake);
+  --crest-field: var(--kamon-wakatake-field);
+}
+
+.kamon-yamabuki {
+  --crest-mark: var(--kamon-yamabuki);
+  --crest-field: var(--kamon-yamabuki-field);
+}
+
+.kamon-field {
+  fill: var(--crest-field);
+}
+
+.kamon-mark {
+  fill: var(--crest-mark);
+}
+
+.kamon-line {
+  fill: none;
+  stroke: var(--crest-mark);
+}
+
+.dawn-stage {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-stage);
+  color: var(--color-text);
+}
+
+.dawn-stage-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+:root[dir="rtl"] .dawn-stage-art {
+  transform: scaleX(-1);
+}
+
+.dawn-sky-1 {
+  stop-color: var(--gradient-stage-1);
+}
+
+.dawn-sky-2 {
+  stop-color: var(--gradient-stage-2);
+}
+
+.dawn-sun-1 {
+  stop-color: var(--gradient-sun-1);
+}
+
+.dawn-sun-2 {
+  stop-color: var(--gradient-sun-2);
+}
+
+.dawn-glow-1 {
+  stop-color: var(--gradient-sun-glow-1);
+}
+
+.dawn-glow-2 {
+  stop-color: var(--gradient-sun-glow-2);
+}
+
+.dawn-stars {
+  display: none;
+  fill: var(--color-text-strong);
+}
+
+:root[data-theme="dark"] .dawn-stars {
+  display: block;
+}
+
+.dawn-mist {
+  fill: var(--gradient-stage-2);
+}
+
+.dawn-waves {
+  fill: var(--color-wave-fill);
+  stroke: var(--color-wave-line);
+  stroke-width: 1.2;
+}
+
+.dawn-sun {
+  animation: sunrise var(--duration-sunrise) var(--ease-standard) both;
+}
+
+@keyframes sunrise {
+  from {
+    opacity: 0;
+    transform: translateY(84px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @media (max-width: 760px) {

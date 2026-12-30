@@ -1,0 +1,512 @@
+{
+  "groups": [
+    {
+      "id": "daily",
+      "label": "Daily",
+      "features": [
+        "wallet",
+        "send",
+        "receive",
+        "kaigi"
+      ]
+    },
+    {
+      "id": "grow",
+      "label": "Grow",
+      "features": [
+        "staking",
+        "subscriptions"
+      ]
+    },
+    {
+      "id": "civic",
+      "label": "Civic",
+      "features": [
+        "governance",
+        "courts"
+      ]
+    },
+    {
+      "id": "services",
+      "label": "Services",
+      "features": [
+        "stats",
+        "soracloud",
+        "vpn"
+      ]
+    },
+    {
+      "id": "network",
+      "label": "Network",
+      "features": [
+        "explore",
+        "sccp",
+        "offline"
+      ]
+    }
+  ],
+  "features": [
+    {
+      "id": "account",
+      "title": "Saved Wallets",
+      "subtitle": "Create, restore, or switch wallets",
+      "icon": "account",
+      "requiresAccount": false,
+      "capabilities": [
+        {
+          "id": "create",
+          "what": "Create a wallet and show its recovery phrase once",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "restore",
+          "what": "Restore a wallet from a recovery phrase",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "backup",
+          "what": "Confirm the recovery phrase backup",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "switch",
+          "what": "Switch between saved wallets",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "secure-storage",
+          "what": "Keep keys in the platform vault",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "wallet",
+      "title": "Wallet",
+      "subtitle": "Balance, funding, and activity",
+      "icon": "wallet",
+      "capabilities": [
+        {
+          "id": "balance",
+          "what": "XOR balance and all account assets",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "recent",
+          "what": "Recent activity",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "next-step",
+          "what": "Next step for a new account",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "activity",
+      "title": "Activity",
+      "subtitle": "Transfers and network activity",
+      "icon": "wallet",
+      "capabilities": [
+        {
+          "id": "history",
+          "what": "Paged account transactions",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "send",
+      "title": "Send",
+      "subtitle": "Pay with a QR or account",
+      "icon": "send",
+      "capabilities": [
+        {
+          "id": "transfer",
+          "what": "Review the fee, sign and send a transfer, then show the block it is final in",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "alias",
+          "what": "Send to a name instead of an account ID",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "scan",
+          "what": "Scan a payment QR",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "receive",
+      "title": "Receive",
+      "subtitle": "Receive funds",
+      "icon": "receive",
+      "capabilities": [
+        {
+          "id": "qr",
+          "what": "Account QR and copyable ID",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "request",
+          "what": "Payment request with an amount",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "kaigi",
+      "title": "Kaigi",
+      "subtitle": "Wallet-based meeting links",
+      "icon": "kaigi",
+      "capabilities": [
+        {
+          "id": "create",
+          "what": "Start a meeting and share its link",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "join",
+          "what": "Join from a link",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "media",
+          "what": "Audio and video call",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "staking",
+      "title": "Stake XOR",
+      "subtitle": "Choose a validator and manage stake",
+      "icon": "staking",
+      "nav": "Staking",
+      "capabilities": [
+        {
+          "id": "positions",
+          "what": "Stake, unbonding and rewards",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "validators",
+          "what": "Compare validators",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "bond",
+          "what": "Bond stake",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "subscriptions",
+      "title": "Subscriptions",
+      "subtitle": "Recurring payments",
+      "icon": "subscriptions",
+      "capabilities": [
+        {
+          "id": "list",
+          "what": "Plans and own subscriptions",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "manage",
+          "what": "Subscribe, pause, resume, cancel",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "governance",
+      "title": "Parliament",
+      "subtitle": "Citizenship, public votes, and your duties",
+      "icon": "governance",
+      "capabilities": [
+        {
+          "id": "read",
+          "what": "Citizenship, referenda and own seats",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "act",
+          "what": "Become a citizen, vote and take a seat",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "courts",
+      "title": "Courts",
+      "subtitle": "Protected sales and fair decisions",
+      "icon": "courts",
+      "capabilities": [
+        {
+          "id": "read",
+          "what": "Escrows and disputes",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "act",
+          "what": "Open, pay, release and dispute an escrow",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "stats",
+      "title": "Network health",
+      "subtitle": "Supply, activity, and explorer signals",
+      "icon": "stats",
+      "nav": "Stats",
+      "capabilities": [
+        {
+          "id": "metrics",
+          "what": "Explorer metrics and Nexus lifecycle",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "soracloud",
+      "title": "SoraCloud",
+      "subtitle": "Launch and monitor live services",
+      "icon": "cloud",
+      "capabilities": [
+        {
+          "id": "status",
+          "what": "Shared lease status",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "join",
+          "what": "Join a shared lease",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "vpn",
+      "title": "Sora VPN",
+      "subtitle": "Private network connection",
+      "icon": "vpn",
+      "nav": "VPN",
+      "capabilities": [
+        {
+          "id": "status",
+          "what": "Availability, exits and receipts",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "connect",
+          "what": "Connect and disconnect",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "explore",
+      "title": "Explorer",
+      "subtitle": "Explorer QR and network status",
+      "icon": "explore",
+      "nav": "Explore",
+      "capabilities": [
+        {
+          "id": "status",
+          "what": "Network identity and account QR",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "sccp",
+      "title": "SCCP Bridge",
+      "subtitle": "Governed SCCP routes and committed cross-chain messages",
+      "icon": "bridge",
+      "capabilities": [
+        {
+          "id": "read",
+          "what": "Routes and recent messages",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "offline",
+      "title": "Offline",
+      "subtitle": "Offline evidence",
+      "icon": "offline",
+      "capabilities": [
+        {
+          "id": "read",
+          "what": "Unverified issuance and finality records",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "connect",
+      "title": "IrohaConnect",
+      "subtitle": "Approve requests from apps you connect",
+      "icon": "network",
+      "capabilities": [
+        {
+          "id": "pair",
+          "what": "Pair with an app from a QR or link",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "sign",
+          "what": "Review and sign a request",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "title": "Settings",
+      "subtitle": "Network, language, and appearance",
+      "icon": "settings",
+      "requiresAccount": false,
+      "capabilities": [
+        {
+          "id": "network",
+          "what": "Switch between TAIRA and MINAMOTO",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "theme",
+          "what": "Dark and light",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "language",
+          "what": "Choose a language",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        }
+      ]
+    }
+  ]
+}

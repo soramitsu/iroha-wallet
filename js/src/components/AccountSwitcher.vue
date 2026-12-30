@@ -1,7 +1,11 @@
 <template>
   <div class="account-switcher">
     <div class="switcher-head">
-      <div>
+      <KamonCrest
+        v-if="session.activeAccountId"
+        :id="session.activeAccountId"
+      />
+      <div class="switcher-active">
         <p class="eyebrow">{{ t("Active account") }}</p>
         <p class="switcher-title">{{ activeLabel }}</p>
       </div>
@@ -35,6 +39,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import KamonCrest from "@/components/KamonCrest.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { useSessionStore } from "@/stores/session";
 import { getAccountDisplayLabel } from "@/utils/accountId";
@@ -94,9 +99,14 @@ const goToRegistration = () => {
 
 .switcher-head {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+}
+
+.switcher-active {
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 .eyebrow {
@@ -128,12 +138,6 @@ const goToRegistration = () => {
   font-size: 0.85rem;
   color: var(--iroha-muted);
   line-height: 1.45;
-}
-
-@media (max-width: 1180px) {
-  .switcher-head {
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 960px) {

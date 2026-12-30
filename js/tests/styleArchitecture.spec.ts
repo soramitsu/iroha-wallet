@@ -464,6 +464,40 @@ describe("Quiet Sakura style architecture", () => {
         else expect(tokens.get(token)).toBe("none");
       }
 
+      /* The dawn stage and the crests carry text and marks of their own. */
+      for (const stop of ["--gradient-accent-1", "--gradient-accent-2"]) {
+        expect(
+          contrastRatio(
+            tokens.get("--color-text-on-accent") ?? "",
+            tokens.get(stop) ?? "",
+          ),
+          `${theme} button label on ${stop}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const stop of ["--gradient-stage-1", "--gradient-stage-2"]) {
+        for (const foreground of ["--color-text-strong", "--color-text-muted"])
+          expect(
+            contrastRatio(tokens.get(foreground) ?? "", tokens.get(stop) ?? ""),
+            `${theme} ${foreground} on ${stop}`,
+          ).toBeGreaterThanOrEqual(4.5);
+      }
+      for (const tone of [
+        "shu",
+        "sakura",
+        "fuji",
+        "ai",
+        "wakatake",
+        "yamabuki",
+      ]) {
+        expect(
+          contrastRatio(
+            tokens.get(`--kamon-${tone}`) ?? "",
+            tokens.get(`--kamon-${tone}-field`) ?? "",
+          ),
+          `${theme} ${tone} crest`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
       for (const foregroundToken of ["--color-text", "--color-text-muted"]) {
         const foreground = tokens.get(foregroundToken) ?? "";
         for (const backgroundToken of [
@@ -818,7 +852,9 @@ describe("Quiet Sakura style architecture", () => {
       .filter(([, value]) => /(?:linear|radial|conic)-gradient\(/iu.test(value))
       .map(([property]) => property);
     expect(tokenGradientDeclarations).toEqual([
+      "--fill-accent",
       "--background-illumination",
+      "--fill-accent",
       "--background-illumination",
     ]);
 

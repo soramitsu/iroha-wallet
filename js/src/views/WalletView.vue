@@ -6,23 +6,37 @@
       }}</AppButton></RouteHeaderAction
     >
     <section class="wallet-summary">
-      <header class="wallet-summary-header">
-        <div>
-          <p class="section-label">{{ t("Available balance") }}</p>
-          <h2 data-testid="wallet-primary-balance">{{ primaryQuantity }}</h2>
-          <p class="helper" :title="primaryAsset?.asset">
-            {{ primaryLabel }}
-          </p>
-        </div>
-        <div class="wallet-quick-actions">
-          <AppButton to="/receive" variant="secondary">{{
-            t("Receive")
-          }}</AppButton>
-          <AppButton :to="sendDestination" :disabled="!canSend">{{
-            t("Send")
-          }}</AppButton>
-        </div>
-      </header>
+      <DawnStage>
+        <header class="wallet-stage">
+          <p class="wallet-stage-label">{{ t("Available balance") }}</p>
+          <div class="wallet-balance">
+            <h2 data-testid="wallet-primary-balance">
+              <span>{{ primaryQuantityParts[0] }}</span
+              ><span class="wallet-balance-fraction">{{
+                primaryQuantityParts[1]
+              }}</span>
+            </h2>
+            <p class="wallet-balance-unit" :title="primaryAsset?.asset">
+              <KamonCrest
+                v-if="primaryAsset"
+                :id="extractAssetDefinitionId(primaryAsset.asset)"
+                size="sm"
+              />
+              {{ primaryLabel }}
+            </p>
+          </div>
+          <div class="wallet-quick-actions">
+            <AppButton :to="sendDestination" :disabled="!canSend" size="lg"
+              ><template #icon><AppIcon name="send" /></template
+              >{{ t("Send") }}</AppButton
+            >
+            <AppButton to="/receive" variant="secondary" size="lg"
+              ><template #icon><AppIcon name="receive" /></template
+              >{{ t("Receive") }}</AppButton
+            >
+          </div>
+        </header>
+      </DawnStage>
       <div
         v-if="nextStep"
         class="wallet-next"
@@ -56,6 +70,7 @@
         <h3>{{ t("Assets") }}</h3>
         <ul class="wallet-asset-list">
           <li v-for="asset in visibleAssets" :key="holdingIdentity(asset)">
+            <KamonCrest :id="extractAssetDefinitionId(asset.asset)" />
             <button
               class="wallet-asset-name"
               :aria-label="`${t('Copy asset ID')}: ${asset.asset}`"
@@ -119,6 +134,9 @@ import {
   RouteHeaderAction,
   TechnicalDisclosure,
 } from "@/components/ui";
+import AppIcon from "@/components/AppIcon.vue";
+import DawnStage from "@/components/DawnStage.vue";
+import KamonCrest from "@/components/KamonCrest.vue";
 import WalletActivity from "@/components/WalletActivity.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { fetchAccountAssets } from "@/services/iroha";
@@ -167,6 +185,12 @@ const primaryQuantity = computed(() => {
   return primaryAsset.value
     ? formatDisplayQuantity(primaryAsset.value.quantity, localeStore.current)
     : t("—");
+});
+/** The whole part and the rest, so the decimals can sit back a little. */
+const primaryQuantityParts = computed(() => {
+  const text = primaryQuantity.value;
+  const match = /^(\P{Nd}*\p{Nd}.*)([.,٫]\p{Nd}+)$/u.exec(text);
+  return match && primaryAsset.value ? [match[1], match[2]] : [text, ""];
 });
 const hasBalance = (quantity: string) => {
   try {
@@ -271,29 +295,59 @@ onBeforeUnmount(() => {
 .wallet-summary {
   display: grid;
   gap: 24px;
-  padding-block-end: 28px;
-  border-bottom: 1px solid var(--color-border);
 }
-.wallet-summary-header {
+.wallet-stage {
+  min-height: 300px;
+  padding: 28px 30px 84px;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.wallet-stage p {
+  margin: 0;
+}
+.wallet-stage-label {
+  color: var(--color-text-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.wallet-balance {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-  padding-block: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
 }
-.wallet-summary-header h2 {
-  margin: 6px 0;
-  font-size: clamp(2rem, 5vw, 3.5rem);
+.wallet-balance h2 {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: clamp(2.3rem, 6.2cqi, 3.7rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.wallet-summary-header p {
-  margin: 0;
+.wallet-balance-fraction {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.wallet-balance-unit {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  color: var(--color-text-strong);
+  font-weight: 700;
 }
 .wallet-quick-actions {
+  margin-top: 14px;
   display: flex;
-  gap: 8px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.wallet-quick-actions .ui-button {
+  min-width: 148px;
 }
 .wallet-assets h3 {
   margin: 0 0 12px;
@@ -305,14 +359,19 @@ onBeforeUnmount(() => {
 }
 .wallet-asset-list li {
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) auto;
-  gap: 16px;
+  grid-template-columns: auto minmax(130px, 1fr) minmax(0, 2fr) auto;
+  gap: 14px;
   align-items: center;
   min-height: 76px;
   border-bottom: 1px solid var(--color-border);
 }
+.wallet-asset-list li:last-child {
+  border-bottom: 0;
+}
 .wallet-asset-name {
   display: grid;
+  justify-content: start;
+  justify-items: start;
   gap: 4px;
   min-width: 0;
   min-height: 52px;
@@ -328,6 +387,8 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
 }
 .wallet-asset-quantity {
+  color: var(--color-text-strong);
+  font-size: 1.05rem;
   text-align: end;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
@@ -341,8 +402,10 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  padding-block: var(--space-4);
-  border-block: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface-raised);
   overflow-wrap: anywhere;
 }
 .wallet-next p {
@@ -353,12 +416,23 @@ onBeforeUnmount(() => {
   margin-block: var(--space-1);
 }
 @container (max-width: 580px) {
-  .wallet-summary-header {
-    align-items: start;
-    flex-direction: column;
+  .wallet-stage {
+    min-height: 270px;
+    padding: 22px 20px 74px;
+  }
+  .wallet-quick-actions .ui-button {
+    min-width: 0;
+    flex: 1 1 130px;
   }
   .wallet-asset-list li {
-    gap: 8px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding-block: 12px;
+  }
+  .wallet-asset-list li > .ui-button {
+    grid-column: 2 / -1;
+    justify-self: start;
+    padding-inline-start: 0;
   }
 }
 </style>

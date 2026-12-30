@@ -616,13 +616,19 @@
     var(--color-accent-raw) 28%,
     var(--color-border)
   );
-  color: var(--color-accent);
+  color: var(--color-text-strong);
   background: color-mix(
     in srgb,
     var(--color-accent-soft) 68%,
     var(--color-surface-soft)
   );
   box-shadow: var(--shadow-pressed);
+}
+
+.nav-link.active .nav-icon-shell {
+  color: var(--color-text-on-accent);
+  background: var(--fill-accent);
+  box-shadow: var(--glow-accent);
 }
 
 .nav-link.locked,

@@ -26,13 +26,22 @@
     <ol v-if="items.length" class="activity-list">
       <li v-for="item in items" :key="item.id">
         <button class="activity-row" @click="openDetail(item)">
-          <span class="activity-direction" aria-hidden="true">{{
-            item.direction === "incoming"
-              ? "↙"
-              : item.direction === "outgoing"
-                ? "↗"
-                : "·"
-          }}</span>
+          <span class="activity-crest" aria-hidden="true">
+            <KamonCrest
+              v-if="item.counterparty_account_id"
+              :id="item.counterparty_account_id"
+            />
+            <span v-else class="activity-network"
+              ><AppIcon name="network"
+            /></span>
+            <span
+              v-if="item.direction !== 'self' && item.counterparty_account_id"
+              class="activity-direction"
+              :class="`is-${item.direction}`"
+              ><AppIcon
+                :name="item.direction === 'incoming' ? 'receive' : 'send'"
+            /></span>
+          </span>
           <span class="activity-description"
             ><strong>{{ directionLabel(item) }}</strong
             ><span :title="item.counterparty_account_id">{{
@@ -40,7 +49,9 @@
             }}</span></span
           >
           <span class="activity-amount"
-            ><strong>{{ amountLabel(item) }}</strong
+            ><strong :class="{ 'is-incoming': isReceived(item) }">{{
+              signedAmountLabel(item)
+            }}</strong
             ><time>{{ dateLabel(item.timestamp_ms) }}</time></span
           >
           <StatusBadge
@@ -105,6 +116,8 @@
 </template>
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import AppIcon from "@/components/AppIcon.vue";
+import KamonCrest from "@/components/KamonCrest.vue";
 import { AppButton, AppDialog, MetricList, StatusBadge } from "@/components/ui";
 import { useSessionStore } from "@/stores/session";
 import { useAppI18n } from "@/composables/useAppI18n";
@@ -241,6 +254,17 @@ const amountLabel = (
   item.amount !== undefined && item.asset_definition_id
     ? `${formatDisplayQuantity(item.amount, localeStore.current)} ${formatAssetDisplayLabel(item.asset_definition_id)}`
     : t("Unavailable");
+const isReceived = (item: AccountActivityItem) =>
+  item.direction === "incoming" &&
+  item.result_ok !== false &&
+  item.amount !== undefined;
+/** A failed transfer moved nothing, so it carries no sign. */
+const signedAmountLabel = (item: AccountActivityItem) => {
+  const label = amountLabel(item);
+  if (item.amount === undefined || item.result_ok === false) return label;
+  if (item.direction === "incoming") return `+${label}`;
+  return item.direction === "outgoing" ? `−${label}` : label;
+};
 const dateLabel = (timestamp?: number) => {
   if (timestamp === undefined) return t("Unavailable");
   try {
@@ -359,12 +383,12 @@ onBeforeUnmount(() => {
 .activity-row {
   width: 100%;
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto auto;
-  gap: 16px;
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
+  gap: 14px;
   align-items: center;
-  padding: 16px 4px;
+  padding: 14px 8px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   box-shadow: none;
   color: var(--color-text);
@@ -374,9 +398,41 @@ onBeforeUnmount(() => {
   background: var(--color-surface-soft);
   transform: none;
 }
-.activity-direction {
-  font-size: 1.4rem;
+.activity-crest {
+  position: relative;
+  width: 40px;
+  height: 40px;
+}
+.activity-network {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   color: var(--color-text-muted);
+  background: var(--color-surface-soft);
+}
+.activity-direction {
+  position: absolute;
+  inset-block-end: -4px;
+  inset-inline-end: -6px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  color: var(--color-text);
+  background: var(--color-surface-soft);
+}
+.activity-direction.is-incoming {
+  color: var(--color-background);
+  background: var(--color-success);
+}
+.activity-direction .app-icon {
+  width: 11px;
+  height: 11px;
+  transform: rotate(-45deg);
 }
 .activity-description,
 .activity-amount {
@@ -391,6 +447,9 @@ time {
 }
 .activity-amount {
   text-align: end;
+}
+.activity-amount strong.is-incoming {
+  color: var(--color-success);
 }
 .activity-amount strong {
   overflow-wrap: anywhere;
@@ -411,8 +470,8 @@ time {
 }
 @container (max-width: 680px) {
   .activity-row {
-    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
   }
   .activity-row > :deep(.ui-status-badge) {
     grid-column: 2 / -1;

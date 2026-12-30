@@ -21,13 +21,15 @@
   --space-6: 32px;
   --space-7: 40px;
 
-  --radius-control: 10px;
-  --radius-panel: 14px;
-  --radius-shell: 18px;
+  --radius-control: 12px;
+  --radius-panel: 18px;
+  --radius-shell: 22px;
+  --radius-stage: 28px;
   --radius-round: 999px;
 
   --duration-fast: 150ms;
   --duration-route: 180ms;
+  --duration-sunrise: 900ms;
   --ease-standard: cubic-bezier(0.2, 0.75, 0.25, 1);
 
   /* Compatibility aliases are semantic, not theme definitions. */
@@ -65,11 +67,11 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --color-background: #05060b;
-  --color-surface: #101219;
-  --color-surface-raised: #171a22;
-  --color-surface-soft: #1d2029;
-  --color-surface-inset: #0b0d12;
+  --color-background: #07070f;
+  --color-surface: #11121b;
+  --color-surface-raised: #181a26;
+  --color-surface-soft: #1f212f;
+  --color-surface-inset: #0c0d15;
   --color-text: #e7ebf6;
   --color-text-strong: #f8f5f3;
   --color-text-muted: #a9acb8;
@@ -93,6 +95,39 @@
   --color-overlay: rgba(3, 4, 8, 0.76);
   --color-qr-surface: #ffffff;
   --color-media-stage: #050506;
+  --color-petal: rgba(252, 181, 212, 0.9);
+  --color-wave-fill: #1b1428;
+  --color-wave-line: rgba(255, 182, 193, 0.3);
+
+  --gradient-accent-1: #d42f3f;
+  --gradient-accent-2: #a81e34;
+  --gradient-stage-1: #10122a;
+  --gradient-stage-2: #2b1530;
+  --gradient-sun-1: #ff6a55;
+  --gradient-sun-2: #c1213c;
+  --gradient-sun-glow-1: rgba(255, 98, 82, 0.42);
+  --gradient-sun-glow-2: rgba(255, 98, 82, 0);
+
+  --fill-accent: linear-gradient(
+    135deg,
+    var(--gradient-accent-1),
+    var(--gradient-accent-2)
+  );
+  --glow-accent: 0 10px 24px -12px var(--gradient-accent-1);
+
+  /* Crest colours: a mark and the field behind it. */
+  --kamon-shu: #ff7a6b;
+  --kamon-shu-field: #3a171c;
+  --kamon-sakura: #ffb0c8;
+  --kamon-sakura-field: #371c2a;
+  --kamon-fuji: #c3b0ff;
+  --kamon-fuji-field: #241d3f;
+  --kamon-ai: #8fbcff;
+  --kamon-ai-field: #13233f;
+  --kamon-wakatake: #7fdcb0;
+  --kamon-wakatake-field: #12312a;
+  --kamon-yamabuki: #f6c667;
+  --kamon-yamabuki-field: #362810;
 
   --frost-filter-shell: blur(28px) saturate(150%);
   --frost-filter-panel: blur(12px);
@@ -129,7 +164,7 @@
     radial-gradient(circle at -6% -10%, var(--gi-key-light), transparent 38%),
     radial-gradient(circle at 96% 2%, var(--gi-coral-bounce), transparent 34%),
     radial-gradient(circle at 52% 116%, var(--gi-fill-light), transparent 45%),
-    #05060b;
+    var(--color-background);
 
   --shadow-inset: none;
   --shadow-pressed: none;
@@ -146,11 +181,11 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --color-background: #f4f1ed;
-  --color-surface: #faf8f5;
+  --color-background: #f6f0ea;
+  --color-surface: #fbf8f4;
   --color-surface-raised: #fffdfb;
-  --color-surface-soft: #ede9e4;
-  --color-surface-inset: #e4dfda;
+  --color-surface-soft: #f3ede8;
+  --color-surface-inset: #f1eae4;
   --color-text: #202126;
   --color-text-strong: #15161a;
   /*
@@ -180,6 +215,39 @@
   --color-overlay: rgba(31, 26, 29, 0.48);
   --color-qr-surface: #ffffff;
   --color-media-stage: #050506;
+  --color-petal: rgba(247, 166, 198, 0.92);
+  --color-wave-fill: #f8ddd2;
+  --color-wave-line: rgba(169, 21, 35, 0.3);
+
+  --gradient-accent-1: #cc2632;
+  --gradient-accent-2: #a01428;
+  --gradient-stage-1: #fffaf2;
+  --gradient-stage-2: #fce4d8;
+  --gradient-sun-1: #f2503f;
+  --gradient-sun-2: #cf1f30;
+  --gradient-sun-glow-1: rgba(242, 80, 63, 0.24);
+  --gradient-sun-glow-2: rgba(242, 80, 63, 0);
+
+  --fill-accent: linear-gradient(
+    135deg,
+    var(--gradient-accent-1),
+    var(--gradient-accent-2)
+  );
+  --glow-accent: 0 10px 24px -12px var(--gradient-accent-1);
+
+  /* Crest colours: a mark and the field behind it. */
+  --kamon-shu: #b5202c;
+  --kamon-shu-field: #fbe3de;
+  --kamon-sakura: #a8325e;
+  --kamon-sakura-field: #fbe4ec;
+  --kamon-fuji: #5d469f;
+  --kamon-fuji-field: #ebe5f8;
+  --kamon-ai: #1f4f8f;
+  --kamon-ai-field: #e0eaf6;
+  --kamon-wakatake: #17694a;
+  --kamon-wakatake-field: #dff0e7;
+  --kamon-yamabuki: #7d5200;
+  --kamon-yamabuki-field: #f7ebd0;
 
   --frost-filter-shell: blur(18px) saturate(155%);
   --frost-filter-panel: blur(12px) saturate(150%);
@@ -209,7 +277,7 @@
     radial-gradient(circle at -6% -10%, var(--gi-key-light), transparent 39%),
     radial-gradient(circle at 96% 2%, var(--gi-coral-bounce), transparent 34%),
     radial-gradient(circle at 52% 116%, var(--gi-fill-light), transparent 46%),
-    #f4f1ed;
+    var(--color-background);
 
   --shadow-inset: none;
   --shadow-pressed: none;

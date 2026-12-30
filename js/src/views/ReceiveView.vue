@@ -43,6 +43,12 @@
 
       <aside class="receive-context">
         <header>
+          <KamonCrest
+            v-if="activeAccount"
+            :id="activeAccount.accountId"
+            class="receive-crest"
+            size="lg"
+          />
           <p class="section-label">{{ t("Receive") }}</p>
           <h2>{{ t("Receive funds") }}</h2>
           <p>
@@ -90,6 +96,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import KamonCrest from "@/components/KamonCrest.vue";
 import { AppButton, TechnicalDisclosure } from "@/components/ui";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { CHAIN_PRESETS } from "@/constants/chains";
@@ -281,6 +288,10 @@ watch(
 .receive-context p,
 .receive-message {
   margin: 0;
+}
+
+.receive-crest {
+  margin-bottom: var(--space-4);
 }
 
 .receive-context header .helper {
