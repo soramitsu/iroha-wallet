@@ -1,0 +1,14 @@
+{
+  "password": "correct horse 電池 ステープル",
+  "file": "{\"schema\":\"iroha-wallet-encrypted-backup/v1\",\"kdf\":{\"name\":\"scrypt\",\"N\":131072,\"r\":8,\"p\":1,\"keyLength\":32,\"salt\":\"eaMJhagsd88K4dHLH96PqQ==\"},\"cipher\":{\"name\":\"aes-256-gcm\",\"iv\":\"yYrabocIUgLzD3r+\",\"tag\":\"BPwIDJwKLJqGiwCjf6YO6A==\",\"ciphertext\":\"E71ebKNR/LK4igcWCkG/EncbKOc99iTh8iWU3ovQSOkXN7g8ROr49B7hxzhEHAKb1HrLzXSk9WE/QavuZVp8zwiaXMNLz/Olgk71IfL+tO+0etPw8D6YkviESHuO4V4100Idp3oBdERF7wWv9uq/si3VoVhtJU+CypF0RINdsD1yhAlgqcMCzcikSP0A0bjAY21hNgtx5T/LJ+pINkyfLOGxhLQFkapUjt91G7UcD1j4eum9wZX2eBOoratn2Fg7KsdwU1NHhQ1eO/J8FXaN4igvv5Gm72VzQVa6bxpjgB0G5j+lar5zDLdFwm6gIljbL2v/pEdGydXCODGmUhChNIEBzCY+4C26O5/A0iYu33+nUhN0EXiJGWXS\"}}",
+  "contents": {
+    "schema": "iroha-wallet-backup/v1",
+    "mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+    "wordCount": 12,
+    "signingAlgorithm": "ed25519",
+    "createdAt": "2026-12-31T00:00:00.000Z",
+    "displayName": "花のウォレット",
+    "domain": "default"
+  },
+  "publicKeyHex": "c5785e1865b708938aff8161d573006496663b1aa10834e396dc566869a2c66a"
+}

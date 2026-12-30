@@ -10,6 +10,7 @@ cannot do it for real yet. — means it is missing.
 | **Saved Wallets** | Create a wallet and show its recovery phrase once | ✅ | — | — | — |
 |  | Restore a wallet from a recovery phrase | ✅ | — | — | — |
 |  | Confirm the recovery phrase backup | ✅ | — | — | — |
+|  | Save an encrypted backup file and restore from it | ✅ | — | — | — |
 |  | Switch between saved wallets | ✅ | — | — | — |
 |  | Keep keys in the platform vault | ✅ | — | — | — |
 | **Wallet** | XOR balance and all account assets | ✅ | — | — | — |
@@ -37,12 +38,14 @@ cannot do it for real yet. — means it is missing.
 | **SoraCloud** | Shared lease status | ✅ | — | — | — |
 |  | Join a shared lease | ✅ | — | — | — |
 | **Sora VPN** | Availability, exits and receipts | ✅ | — | — | — |
-|  | Connect and disconnect | ✅ | — | — | — |
+|  | Connect and disconnect (Linux only: current Iroha has no tunnel for other systems) | ✅ | — | — | — |
 | **Explorer** | Network identity and account QR | ✅ | — | — | — |
 | **SCCP Bridge** | Routes and recent messages | ✅ | — | — | — |
 | **Offline** | Unverified issuance and finality records | ✅ | — | — | — |
 | **IrohaConnect** | Pair with an app from a QR or link | ✅ | — | — | — |
 |  | Review and sign a request | ✅ | — | — | — |
+|  | Open iroha:// links from other apps | ✅ | — | — | — |
 | **Settings** | Switch between TAIRA and MINAMOTO | ✅ | — | — | — |
+|  | Use another server address | ✅ | — | — | — |
 |  | Dark and light | ✅ | — | — | — |
 |  | Choose a language | ✅ | — | — | — |

@@ -120,6 +120,8 @@ export const getGovernanceCapabilities = forward(
 export const getExplorerMetrics = forward((api) => api.getExplorerMetrics);
 export const getNetworkStats = forward((api) => api.getNetworkStats);
 export const getExplorerAccountQr = forward((api) => api.getExplorerAccountQr);
+export const encodePaymentRequest = forward((api) => api.encodePaymentRequest);
+export const decodePaymentRequest = forward((api) => api.decodePaymentRequest);
 
 export const getVpnAvailability = forward((api) => api.getVpnAvailability);
 export const getVpnProfile = forward((api) => api.getVpnProfile);

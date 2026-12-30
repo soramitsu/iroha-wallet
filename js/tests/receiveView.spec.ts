@@ -6,6 +6,7 @@ import ReceiveView from "@/views/ReceiveView.vue";
 import { useSessionStore } from "@/stores/session";
 
 const getExplorerAccountQrMock = vi.fn();
+const encodePaymentRequestMock = vi.fn();
 const NETWORK_ID =
   "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774";
 const NETWORK_PREFIX = 369;
@@ -17,6 +18,8 @@ const BOB_PUBLIC_KEY =
 vi.mock("@/services/iroha", async () => ({
   ...(await import("./helpers/accountAddressBridge")).accountAddressBridge,
   getExplorerAccountQr: (input: unknown) => getExplorerAccountQrMock(input),
+  encodePaymentRequest: (...input: unknown[]) =>
+    encodePaymentRequestMock(...input),
 }));
 
 const accountFromPublicKey = (publicKeyHex: string, displayName: string) => {
@@ -81,6 +84,7 @@ describe("ReceiveView", () => {
       saveAccountQr: vi.fn(async () => ({ status: "saved" as const })),
     };
     getExplorerAccountQrMock.mockReset();
+    encodePaymentRequestMock.mockReset();
     setActivePinia(createPinia());
   });
 
@@ -280,5 +284,55 @@ describe("ReceiveView", () => {
         view.get('[data-testid="receive-qr-image"]').attributes("src") ?? "",
       ),
     ).toBe(bobSvg);
+  });
+
+  it("asks for an amount, and saves the code that it shows", async () => {
+    const addressSvg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    getExplorerAccountQrMock.mockResolvedValue(
+      qrResponse(alice.accountId, addressSvg),
+    );
+    encodePaymentRequestMock.mockReturnValue("0123456789".repeat(20));
+    const { wrapper: view } = mountView();
+    await flushPromises();
+    const shown = () =>
+      decodeSvgDataUrl(
+        view.get('[data-testid="receive-qr-image"]').attributes("src") ?? "",
+      );
+    const press = (label: string) =>
+      view
+        .findAll("button")
+        .find((button) => button.text() === label)!
+        .trigger("click");
+
+    await press("Ask for an amount");
+    await flushPromises();
+    expect(shown()).toBe(addressSvg);
+
+    await view.get("#receive-amount").setValue("0");
+    await flushPromises();
+    expect(encodePaymentRequestMock).not.toHaveBeenCalled();
+    expect(view.get('[role="alert"]').text()).toContain("greater than zero");
+
+    await view.get("#receive-amount").setValue("150.5");
+    await view.get("#receive-note").setValue(" Tea ");
+    await vi.waitFor(() => expect(shown()).not.toBe(addressSvg));
+    expect(encodePaymentRequestMock).toHaveBeenLastCalledWith(
+      {
+        accountId: alice.accountId,
+        assetDefinitionId: "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
+        amount: "150.5",
+        note: "Tea",
+      },
+      { networkId: NETWORK_ID, networkPrefix: NETWORK_PREFIX },
+    );
+    expect(shown()).toMatch(/^<svg[^>]*>.*fill="#ffffff"/u);
+    expect(view.get(".requested-amount").text()).toBe("150.5 XOR");
+    await press("Save QR");
+    await flushPromises();
+    expect(window.iroha.saveAccountQr).toHaveBeenCalledWith({ svg: shown() });
+
+    await press("Account ID");
+    await flushPromises();
+    expect(shown()).toBe(addressSvg);
   });
 });

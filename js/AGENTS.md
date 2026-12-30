@@ -90,6 +90,10 @@ active development.
 
 - Wallet: authenticated account assets/history, transparent transfers, signed
   alias resolution, canonical explorer account QR.
+- Payment requests: `electron/paymentRequest.ts` uses the SDK's `PaymentQrV1`,
+  the format that all four apps read. A code is unsigned and bound to one
+  `NetworkId`: it only fills the Send form, and the person reviews everything.
+  Text that is digits only is a request and never lands in the recipient field.
 - Staking: Nexus lifecycle v1 and exact public-lane schemas. New unbond
   scheduling is disabled while no public policy contract exists; do not use
   `/v1/configuration`.
@@ -131,6 +135,9 @@ active development.
   `electron/subscriptionMutationDraft.ts` checks the complete ordered list.
 - SoraCloud: current HF shared-lease status and join. Leave/renew stay disabled
   until the sibling SDK provides typed provenance and instruction codecs.
+  `electron/soraCloudProvenance.ts` signs the whole Norito frame that Iroha
+  verifies and sends the storage class as Torii's tagged object, because the SDK's
+  own body has a plain word there. `wallet-codec` checks both against Iroha.
 - VPN: current profile/quote/session/receipt/finality contract and native
   platform controller.
 - SCCP: typed public capabilities, registry and bounded recent-message reads

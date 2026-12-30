@@ -6,5 +6,1142 @@
   "VPN": {},
   "Approve requests from apps you connect": {
     "ja-JP": "接続したアプリからのリクエストを承認"
+  },
+  "12 or 24 words with spaces between them.": {
+    "ja-JP": "12語または24語をスペースで区切って入力してください。"
+  },
+  "Accepted transactions": {
+    "ja-JP": "承認された取引"
+  },
+  "Add a wallet": {
+    "ja-JP": "ウォレットを追加"
+  },
+  "Allow the camera for this app in the system settings, or choose a picture of the code.": {
+    "ja-JP": "システム設定でこのアプリにカメラの使用を許可するか、QRコードの画像を選択してください。"
+  },
+  "Answer by": {
+    "ja-JP": "回答期限"
+  },
+  "Anyone with these words can take everything": {
+    "ja-JP": "この単語を知る人は、すべての資産を引き出せます"
+  },
+  "App": {
+    "ja-JP": "アプリ"
+  },
+  "Ask for an amount": {
+    "ja-JP": "金額を指定"
+  },
+  "Asked by": {
+    "ja-JP": "提案者"
+  },
+  "Available: {amount}": {
+    "ja-JP": "利用可能：{amount}"
+  },
+  "Calls are not in this app yet": {
+    "ja-JP": "このアプリはまだ通話に対応していません"
+  },
+  "Check pending actions before starting another one.": {
+    "ja-JP": "新しい操作を始める前に、未確定の操作を確認してください。"
+  },
+  "Check the recipient": {
+    "ja-JP": "送金先を確認してください"
+  },
+  "Check the words": {
+    "ja-JP": "単語を確認してください"
+  },
+  "Choose a file of up to 256 MB.": {
+    "ja-JP": "256 MB以下のファイルを選択してください。"
+  },
+  "Closing": {
+    "ja-JP": "終了処理中"
+  },
+  "Connect an app to this wallet. You approve every request here.": {
+    "ja-JP": "アプリをこのウォレットに接続します。リクエストは毎回ここで承認します。"
+  },
+  "Connecting is not in this app yet": {
+    "ja-JP": "このアプリはまだVPN接続に対応していません"
+  },
+  "Copy fingerprint": {
+    "ja-JP": "フィンガープリントをコピー"
+  },
+  "Date": {
+    "ja-JP": "日時"
+  },
+  "Depends on use": {
+    "ja-JP": "利用量による"
+  },
+  "Disconnect": {
+    "ja-JP": "切断"
+  },
+  "Ends": {
+    "ja-JP": "終了"
+  },
+  "Enter an amount up to the total.": {
+    "ja-JP": "合計額以下の金額を入力してください。"
+  },
+  "Everyone can read a memo on the ledger.": {
+    "ja-JP": "メモは台帳に記録され、誰でも読めます。"
+  },
+  "Exits": {
+    "ja-JP": "出口"
+  },
+  "FMA Committee": {
+    "ja-JP": "FMA委員会"
+  },
+  "Fingerprint": {
+    "ja-JP": "フィンガープリント"
+  },
+  "I wrote them down": {
+    "ja-JP": "書き留めました"
+  },
+  "In use": {
+    "ja-JP": "使用中"
+  },
+  "Iroha Wallet {version}": {
+    "ja-JP": "Iroha Wallet {version}"
+  },
+  "Keep them on paper, away from photos, messages and the cloud. This app shows them only now.": {
+    "ja-JP": "紙に書いて保管し、写真、メッセージ、クラウドには残さないでください。このアプリで表示されるのは今だけです。"
+  },
+  "Last block": {
+    "ja-JP": "最終ブロック"
+  },
+  "Latest block": {
+    "ja-JP": "最新のブロック"
+  },
+  "Leaving and renewing are not available in this app yet.": {
+    "ja-JP": "このアプリでは、脱退と更新はまだできません。"
+  },
+  "MPC Committee": {
+    "ja-JP": "MPC委員会"
+  },
+  "Main network. Everything here is real.": {
+    "ja-JP": "メインネットワークです。資産はすべて本物です。"
+  },
+  "Memo": {
+    "ja-JP": "メモ"
+  },
+  "More": {
+    "ja-JP": "その他"
+  },
+  "My wallet": {
+    "ja-JP": "マイウォレット"
+  },
+  "Next charge: {date}": {
+    "ja-JP": "次回の請求：{date}"
+  },
+  "No account has the name {name}.": {
+    "ja-JP": "{name} という名前のアカウントはありません。"
+  },
+  "No code found": {
+    "ja-JP": "QRコードが見つかりません"
+  },
+  "Not active": {
+    "ja-JP": "無効"
+  },
+  "Not active yet": {
+    "ja-JP": "まだ有効ではありません"
+  },
+  "Not available now": {
+    "ja-JP": "現在は利用できません"
+  },
+  "Not confirmed yet": {
+    "ja-JP": "まだ確定していません"
+  },
+  "Note (optional)": {
+    "ja-JP": "備考（任意）"
+  },
+  "Nothing more can be asked through this connection.": {
+    "ja-JP": "この接続からは、これ以上リクエストを受け取りません。"
+  },
+  "Nothing moved": {
+    "ja-JP": "資産は動いていません"
+  },
+  "Nothing moved. Only the network fee may have been charged.": {
+    "ja-JP": "資産は動いていません。ネットワーク手数料だけが差し引かれた可能性があります。"
+  },
+  "Nothing was signed": {
+    "ja-JP": "署名は行われていません"
+  },
+  "Offline wallet ID": {
+    "ja-JP": "オフラインウォレットID"
+  },
+  "One of the words is not in the recovery word list. Check the spelling.": {
+    "ja-JP": "リカバリー用の単語一覧にない単語があります。つづりを確認してください。"
+  },
+  "Only you see this name.": {
+    "ja-JP": "この名前は自分にだけ表示されます。"
+  },
+  "Open link": {
+    "ja-JP": "リンクを開く"
+  },
+  "Original record": {
+    "ja-JP": "元の記録"
+  },
+  "Paid": {
+    "ja-JP": "支払い済み"
+  },
+  "Pair again": {
+    "ja-JP": "もう一度ペアリング"
+  },
+  "Pairing code": {
+    "ja-JP": "ペアリングコード"
+  },
+  "Pairing link": {
+    "ja-JP": "ペアリングリンク"
+  },
+  "Public": {
+    "ja-JP": "公開"
+  },
+  "Read record": {
+    "ja-JP": "記録を読み込む"
+  },
+  "Record": {
+    "ja-JP": "記録"
+  },
+  "Rejected transactions": {
+    "ja-JP": "拒否された取引"
+  },
+  "Remove hidden or control characters.": {
+    "ja-JP": "見えない文字や制御文字を削除してください。"
+  },
+  "Restoring your wallet…": {
+    "ja-JP": "ウォレットを復元しています…"
+  },
+  "Restricted": {
+    "ja-JP": "制限付き"
+  },
+  "Review question": {
+    "ja-JP": "質問を確認"
+  },
+  "Review stake": {
+    "ja-JP": "ステークを確認"
+  },
+  "Review timed out": {
+    "ja-JP": "確認の有効時間が切れました"
+  },
+  "Routes": {
+    "ja-JP": "ルート"
+  },
+  "Same as the device": {
+    "ja-JP": "端末の設定に合わせる"
+  },
+  "Sample data": {
+    "ja-JP": "サンプルデータ"
+  },
+  "Save wallet": {
+    "ja-JP": "ウォレットを保存"
+  },
+  "Saving your wallet…": {
+    "ja-JP": "ウォレットを保存しています…"
+  },
+  "Scan pairing QR": {
+    "ja-JP": "ペアリングQRを読み取る"
+  },
+  "Scan the code that the app shows.": {
+    "ja-JP": "アプリに表示されたQRコードを読み取ってください。"
+  },
+  "Send this link to another device": {
+    "ja-JP": "このリンクを別の端末に送る"
+  },
+  "Send {amount}": {
+    "ja-JP": "{amount} を送金"
+  },
+  "Session length": {
+    "ja-JP": "セッション時間"
+  },
+  "Share": {
+    "ja-JP": "共有"
+  },
+  "Show lease": {
+    "ja-JP": "リースを表示"
+  },
+  "Sign a message?": {
+    "ja-JP": "メッセージに署名しますか？"
+  },
+  "Sign a transaction?": {
+    "ja-JP": "取引に署名しますか？"
+  },
+  "Size": {
+    "ja-JP": "サイズ"
+  },
+  "Something went wrong. Try again.": {
+    "ja-JP": "問題が発生しました。もう一度お試しください。"
+  },
+  "Stake {amount}": {
+    "ja-JP": "{amount} をステーク"
+  },
+  "Starting or joining a meeting needs the desktop wallet. Nothing you enter here is sent anywhere.": {
+    "ja-JP": "ミーティングの開始や参加にはデスクトップ版のウォレットが必要です。ここに入力した内容はどこにも送信されません。"
+  },
+  "Test network. Nothing here has a value.": {
+    "ja-JP": "テストネットワークです。資産に価値はありません。"
+  },
+  "The app sees your account ID. It cannot sign anything without your approval.": {
+    "ja-JP": "アプリにはアカウントIDが表示されます。承認なしに署名されることはありません。"
+  },
+  "The block is final, so this cannot be undone.": {
+    "ja-JP": "ブロックが確定したため、取り消すことはできません。"
+  },
+  "The code could not be made": {
+    "ja-JP": "QRコードを作成できませんでした"
+  },
+  "The file could not be read": {
+    "ja-JP": "ファイルを読み込めませんでした"
+  },
+  "The files stay on this device. Only their fingerprints are recorded, so keep the originals.": {
+    "ja-JP": "ファイルはこの端末から送信されません。記録されるのはフィンガープリントだけなので、原本を保管してください。"
+  },
+  "The key of this wallet is not on this device. Restore the wallet from its recovery phrase.": {
+    "ja-JP": "このウォレットの鍵はこの端末にありません。リカバリーフレーズからウォレットを復元してください。"
+  },
+  "The key stays on this device.": {
+    "ja-JP": "鍵はこの端末にだけ保存されます。"
+  },
+  "The network did not accept it.": {
+    "ja-JP": "ネットワークに受け入れられませんでした。"
+  },
+  "The network does not offer private connections now.": {
+    "ja-JP": "このネットワークは現在、プライベート接続を提供していません。"
+  },
+  "The network offered a fee this wallet does not accept. Nothing was signed.": {
+    "ja-JP": "このウォレットでは受け入れられない手数料が提示されました。署名は行われていません。"
+  },
+  "The network offers private connections.": {
+    "ja-JP": "このネットワークはプライベート接続を提供しています。"
+  },
+  "The payer sees this note before paying.": {
+    "ja-JP": "支払う人は、支払いの前にこの備考を確認できます。"
+  },
+  "The secure storage of this device could not be used. Unlock the device and try again.": {
+    "ja-JP": "この端末の安全な保管領域を使用できませんでした。端末のロックを解除して、もう一度お試しください。"
+  },
+  "The server belongs to a different network. Sending is paused.": {
+    "ja-JP": "サーバーは別のネットワークのものです。送金を一時停止しています。"
+  },
+  "The server gave two different answers about its network. Sending is paused.": {
+    "ja-JP": "サーバーからネットワークについて矛盾する回答がありました。送金を一時停止しています。"
+  },
+  "The server is the network it says it is.": {
+    "ja-JP": "サーバーが正しいネットワークのものであることを確認しました。"
+  },
+  "The server refused the request ({status}).": {
+    "ja-JP": "サーバーがリクエストを拒否しました（{status}）。"
+  },
+  "The server runs a network version that is no longer in use. Sending is paused.": {
+    "ja-JP": "サーバーは使用が終了したバージョンのネットワークで動作しています。送金を一時停止しています。"
+  },
+  "The server sent an answer this app cannot read. Try again later.": {
+    "ja-JP": "サーバーの回答をこのアプリで読み取れませんでした。しばらくしてからもう一度お試しください。"
+  },
+  "The wallet or network changed. Check this action again.": {
+    "ja-JP": "ウォレットまたはネットワークが変わりました。この操作をもう一度確認してください。"
+  },
+  "The wallet was not saved": {
+    "ja-JP": "ウォレットは保存されていません"
+  },
+  "The words do not fit together. Check their order and spelling.": {
+    "ja-JP": "単語の組み合わせが正しくありません。順序とつづりを確認してください。"
+  },
+  "These are the original records as the server sent them. They are not a balance and do not prove a payment.": {
+    "ja-JP": "サーバーから届いたままの記録です。残高ではなく、支払いの証明にもなりません。"
+  },
+  "This action is not available in this app yet.": {
+    "ja-JP": "この操作は、このアプリではまだ利用できません。"
+  },
+  "This body finished its finding. Endorse it if you agree.": {
+    "ja-JP": "この機関の結論がまとまりました。同意する場合は承認してください。"
+  },
+  "This code is not for MINAMOTO.": {
+    "ja-JP": "このコードはMINAMOTO用ではありません。"
+  },
+  "This code is not for TAIRA.": {
+    "ja-JP": "このコードはTAIRA用ではありません。"
+  },
+  "This code is not one the wallet can read.": {
+    "ja-JP": "このウォレットでは読み取れないコードです。"
+  },
+  "This is not an account ID or name on this network.": {
+    "ja-JP": "このネットワークのアカウントIDでも名前でもありません。"
+  },
+  "This is what the server reports. It is not proof that a bridge transfer happened, and nothing can be sent from here.": {
+    "ja-JP": "サーバーが報告した内容です。ブリッジでの送金が行われた証明ではなく、ここから送金することもできません。"
+  },
+  "This network does not offer this yet.": {
+    "ja-JP": "このネットワークはまだこの機能に対応していません。"
+  },
+  "This network publishes no bridge routes.": {
+    "ja-JP": "このネットワークはブリッジルートを公開していません。"
+  },
+  "This picture has no QR code the wallet can read.": {
+    "ja-JP": "この画像には、ウォレットで読み取れるQRコードがありません。"
+  },
+  "This text is too long.": {
+    "ja-JP": "文字数が多すぎます。"
+  },
+  "This validator does not take new stake now.": {
+    "ja-JP": "このバリデーターは現在、新しいステークを受け付けていません。"
+  },
+  "This wallet has nothing to send yet.": {
+    "ja-JP": "このウォレットには、まだ送金できる資産がありません。"
+  },
+  "To": {
+    "ja-JP": "送金先"
+  },
+  "Use": {
+    "ja-JP": "使用する"
+  },
+  "Use lowercase letters, digits, dashes and underscores.": {
+    "ja-JP": "英小文字、数字、ハイフン、アンダースコアを使用してください。"
+  },
+  "Use the desktop wallet to connect. This app shows the status and your receipts.": {
+    "ja-JP": "接続にはデスクトップ版のウォレットを使用してください。このアプリでは状態と利用明細を確認できます。"
+  },
+  "Use the form owner/model.": {
+    "ja-JP": "owner/model の形式で入力してください。"
+  },
+  "Voting time": {
+    "ja-JP": "投票期間"
+  },
+  "Waiting for a request from the app…": {
+    "ja-JP": "アプリからのリクエストを待っています…"
+  },
+  "Waiting for the network": {
+    "ja-JP": "ネットワークの確定を待っています"
+  },
+  "Website": {
+    "ja-JP": "ウェブサイト"
+  },
+  "You are a member": {
+    "ja-JP": "参加しています"
+  },
+  "You did not take part. Record your absence to free the seat.": {
+    "ja-JP": "参加しませんでした。欠席を記録すると、議席が空きます。"
+  },
+  "Your account joins the network when it receives its first funds. Share your account ID to get them.": {
+    "ja-JP": "最初の入金を受け取ると、アカウントがネットワークに登録されます。アカウントIDを共有して受け取ってください。"
+  },
+  "Your key stays on this device.": {
+    "ja-JP": "鍵はこの端末にだけ保存されます。"
+  },
+  "Your receipts could not be read.": {
+    "ja-JP": "利用明細を読み込めませんでした。"
+  },
+  "Your subscriptions": {
+    "ja-JP": "ご利用中のサブスクリプション"
+  },
+  "{count} bytes": {
+    "ja-JP": "{count} バイト"
+  },
+  "{value} ms": {
+    "ja-JP": "{value} ミリ秒"
+  },
+  "A wallet that only you can open": {
+    "ja-JP": "あなただけが開けるウォレット"
+  },
+  "Accept the new network identity": {
+    "ja-JP": "新しいネットワークIDを受け入れる"
+  },
+  "At least {amount}.": {
+    "ja-JP": "{amount} 以上を入力してください。"
+  },
+  "Bridge routes and recent messages": {
+    "ja-JP": "ブリッジのルートと最近のメッセージ"
+  },
+  "Connecting apps is not in this app yet": {
+    "ja-JP": "このアプリはまだアプリ連携に対応していません"
+  },
+  "Enter an exact account ID for {network}.": {
+    "ja-JP": "{network}の正しいアカウントIDを入力してください。"
+  },
+  "Finalized in block {block}.": {
+    "ja-JP": "ブロック {block} で確定しました。"
+  },
+  "Hide recovery words": {
+    "ja-JP": "リカバリーフレーズを隠す"
+  },
+  "If you know that this network was restarted, you can accept its new identity.": {
+    "ja-JP": "このネットワークが再起動されたことを確認済みの場合は、新しいIDを受け入れられます。"
+  },
+  "New unbonding cannot be started here, because the network publishes no rules for it yet.": {
+    "ja-JP": "ネットワークがアンボンドのルールをまだ公開していないため、ここから新しく始めることはできません。"
+  },
+  "No app can ask this wallet for a signature. Use the desktop wallet to approve requests from other apps.": {
+    "ja-JP": "このウォレットに署名を求められるアプリはありません。ほかのアプリからのリクエストは、デスクトップ版のウォレットで承認してください。"
+  },
+  "Not enough": {
+    "ja-JP": "残高不足"
+  },
+  "Nothing here holds a balance, and no payment can be made or received without the network.": {
+    "ja-JP": "ここに残高はありません。ネットワークに接続していないときは、支払いも受け取りもできません。"
+  },
+  "Offline payments are not in this app yet": {
+    "ja-JP": "このアプリはまだオフライン決済に対応していません"
+  },
+  "Own account": {
+    "ja-JP": "自分のアカウント"
+  },
+  "People in the call": {
+    "ja-JP": "参加人数"
+  },
+  "Protected sale": {
+    "ja-JP": "保護付きの取引"
+  },
+  "Receive your first funds": {
+    "ja-JP": "最初の資金を受け取る"
+  },
+  "The keys are kept in this device's secure storage and nowhere else.": {
+    "ja-JP": "鍵はこの端末の安全な保管領域にだけ保存されます。"
+  },
+  "This server is not an official one, so you can look but not send.": {
+    "ja-JP": "公式のサーバーではないため、閲覧はできますが送金はできません。"
+  },
+  "This wallet is already saved on this device.": {
+    "ja-JP": "このウォレットはすでにこの端末に保存されています。"
+  },
+  "Use at most {count} characters.": {
+    "ja-JP": "{count}文字以内で入力してください。"
+  },
+  "Write these words on paper, in this order. Anyone who has them can take your funds.": {
+    "ja-JP": "この順番のまま紙に書き留めてください。単語を知る人は誰でも資産を引き出せます。"
+  },
+  "You can look up a meeting here. Starting or joining needs the desktop wallet.": {
+    "ja-JP": "ここではミーティングを確認できます。開始や参加にはデスクトップ版のウォレットが必要です。"
+  },
+  "“{word}” is not a recovery word.": {
+    "ja-JP": "「{word}」はリカバリーフレーズに使われない単語です。"
+  },
+  "The ledger has no record under this code.": {
+    "ja-JP": "このコードの記録は台帳にありません。"
+  },
+  "From {least} to {most}.": {
+    "ja-JP": "{least}以上、{most}以下。"
+  },
+  "New ID": {
+    "ja-JP": "新しいID"
+  },
+  "You will receive": {
+    "ja-JP": "受け取る額"
+  },
+  "This stake cannot be withdrawn yet. Refresh and check the date.": {
+    "ja-JP": "このステークはまだ引き出せません。更新して日付を確認してください。"
+  },
+  "Attached data": {
+    "ja-JP": "添付データ"
+  },
+  "Connecting works only on Linux for now": {
+    "ja-JP": "接続できるのは今のところLinux版だけです"
+  },
+  "Execution limit": {
+    "ja-JP": "実行の上限"
+  },
+  "Instruction {number}": {
+    "ja-JP": "命令{number}"
+  },
+  "Message": {
+    "ja-JP": "メッセージ"
+  },
+  "Messages for {purpose}": {
+    "ja-JP": "{purpose}のメッセージ"
+  },
+  "Nothing": {
+    "ja-JP": "なし"
+  },
+  "Purpose": {
+    "ja-JP": "用途"
+  },
+  "Sora VPN connects only from the Linux wallet for now. This app shows the status and your receipts.": {
+    "ja-JP": "Sora VPNに接続できるのは、今のところLinux版ウォレットだけです。このアプリでは状況と領収書を確認できます。"
+  },
+  "The app may ask you to sign": {
+    "ja-JP": "アプリが署名を求めるもの"
+  },
+  "This account": {
+    "ja-JP": "このアカウント"
+  },
+  "This message is not text. Here is how it begins.": {
+    "ja-JP": "このメッセージはテキストではありません。先頭の部分を表示しています。"
+  },
+  "This signature uses a separate key and cannot move your assets.": {
+    "ja-JP": "この署名には別の鍵を使います。資産が動くことはありません。"
+  },
+  "Transactions": {
+    "ja-JP": "取引"
+  },
+  "Allow the camera and the microphone for this app in the system settings, then try again.": {
+    "ja-JP": "システム設定でこのアプリにカメラとマイクの使用を許可してから、もう一度お試しください。"
+  },
+  "An app without a name": {
+    "ja-JP": "名前のないアプリ"
+  },
+  "Anyone with the link can join. The title is public on the ledger; your name is not.": {
+    "ja-JP": "リンクを知っている人は誰でも参加できます。タイトルは台帳で公開されますが、あなたの名前は公開されません。"
+  },
+  "Apartment name": {
+    "ja-JP": "アパートメント名"
+  },
+  "Call": {
+    "ja-JP": "通話"
+  },
+  "Citizen questions are not open on this network yet.": {
+    "ja-JP": "このネットワークでは、市民による質問の受付はまだ始まっていません。"
+  },
+  "Connect an app": {
+    "ja-JP": "アプリを接続"
+  },
+  "Continue": {
+    "ja-JP": "続ける"
+  },
+  "Copy reference": {
+    "ja-JP": "参照番号をコピー"
+  },
+  "Flip camera": {
+    "ja-JP": "カメラを切り替え"
+  },
+  "IrohaConnect link": {
+    "ja-JP": "IrohaConnectのリンク"
+  },
+  "Keep this app open. Requests appear here by themselves.": {
+    "ja-JP": "このアプリを開いたままにしてください。リクエストは自動的に表示されます。"
+  },
+  "Key for messages": {
+    "ja-JP": "メッセージ用の鍵"
+  },
+  "Lease term": {
+    "ja-JP": "リース期間"
+  },
+  "May ask for": {
+    "ja-JP": "求められる操作"
+  },
+  "Nothing was signed. The details changed or the key could not be used.": {
+    "ja-JP": "署名は行われませんでした。内容が変わったか、鍵を使用できませんでした。"
+  },
+  "Only citizens can put a question to the vote.": {
+    "ja-JP": "質問を投票にかけられるのは市民だけです。"
+  },
+  "Share invite link": {
+    "ja-JP": "招待リンクを共有"
+  },
+  "Sign the terms": {
+    "ja-JP": "条件に署名"
+  },
+  "Sign this message?": {
+    "ja-JP": "このメッセージに署名しますか？"
+  },
+  "Signed and sent to the app.": {
+    "ja-JP": "署名してアプリに送りました。"
+  },
+  "Sora VPN connects only from the Linux wallet for now. Here you can check it and see your receipts.": {
+    "ja-JP": "Sora VPNに接続できるのは、今のところLinux版のウォレットだけです。ここでは提供状況と利用記録を確認できます。"
+  },
+  "The app asked for something you did not allow. The wallet refused it.": {
+    "ja-JP": "許可していない操作をアプリが求めたため、ウォレットが拒否しました。"
+  },
+  "The app asked to sign a kind of message this wallet never signs. The wallet refused it.": {
+    "ja-JP": "このウォレットが署名しない種類のメッセージをアプリが求めたため、ウォレットが拒否しました。"
+  },
+  "The app learns your account ID. It cannot take anything by itself: you decide about every request.": {
+    "ja-JP": "アプリにはアカウントIDが伝わります。アプリが勝手に資産を動かすことはできません。リクエストは毎回あなたが判断します。"
+  },
+  "The app sent a transaction this wallet cannot read in full. The wallet refused it.": {
+    "ja-JP": "内容をすべて読み取れない取引がアプリから届いたため、ウォレットが拒否しました。"
+  },
+  "The app sent another request while one was open. The wallet refused it.": {
+    "ja-JP": "確認中のリクエストがある間に別のリクエストが届いたため、ウォレットが拒否しました。"
+  },
+  "The app sent something out of order, so the wallet ended the connection.": {
+    "ja-JP": "アプリから手順に合わないデータが届いたため、ウォレットが接続を終了しました。"
+  },
+  "The connection to the app was lost. Ask the app for a new code.": {
+    "ja-JP": "アプリとの接続が切れました。アプリで新しいコードを表示してください。"
+  },
+  "The details of this meeting cannot be opened. Ask the host for a new link.": {
+    "ja-JP": "この会議の情報を開けません。主催者に新しいリンクを依頼してください。"
+  },
+  "The key for signing messages on the network is not the one of this wallet, so the wallet refused the message.": {
+    "ja-JP": "ネットワークに登録されているメッセージ署名用の鍵がこのウォレットの鍵と異なるため、メッセージを拒否しました。"
+  },
+  "The last request timed out. Nothing was signed.": {
+    "ja-JP": "前回のリクエストは期限切れになりました。署名は行われていません。"
+  },
+  "The meeting is written to the network, so it costs the network fee. Your name and the call stay between you and your guest.": {
+    "ja-JP": "会議はネットワークに記録されるため、ネットワーク手数料がかかります。あなたの名前と通話の内容は、相手とあなただけのものです。"
+  },
+  "The network did not answer. The wallet keeps trying.": {
+    "ja-JP": "ネットワークから応答がありません。ウォレットは確認を続けています。"
+  },
+  "The network did not say which key signs messages for this account. The wallet refused the message.": {
+    "ja-JP": "このアカウントのメッセージ署名用の鍵をネットワークで確認できなかったため、メッセージを拒否しました。"
+  },
+  "The time to approve this connection has passed. Ask the app for a new code.": {
+    "ja-JP": "接続を承認できる時間が過ぎました。アプリで新しいコードを表示してください。"
+  },
+  "The wallet signs messages with a key of their own. It cannot move funds.": {
+    "ja-JP": "メッセージには専用の鍵で署名します。この鍵で資産を動かすことはできません。"
+  },
+  "This account has no key for signing messages on the network, so the wallet refused the message.": {
+    "ja-JP": "このアカウントにはメッセージ署名用の鍵がネットワークに登録されていないため、メッセージを拒否しました。"
+  },
+  "This app uses another network or server than your wallet. Change the network in Settings, or use the app that belongs to this network.": {
+    "ja-JP": "このアプリは、ウォレットとは別のネットワークまたはサーバーを使用しています。設定でネットワークを変更するか、このネットワークに対応するアプリを使用してください。"
+  },
+  "This ends the meeting for everyone.": {
+    "ja-JP": "全員の会議が終了します。"
+  },
+  "This is not an IrohaConnect link or code.": {
+    "ja-JP": "IrohaConnectのリンクまたはコードではありません。"
+  },
+  "This is the name the app gives itself. The wallet cannot check it.": {
+    "ja-JP": "これはアプリが名乗っている名前です。ウォレットでは確認できません。"
+  },
+  "Transaction hash to sign": {
+    "ja-JP": "署名する取引ハッシュ"
+  },
+  "You already have an open question. You can publish the next one after its voting closes.": {
+    "ja-JP": "投票中の質問がすでにあります。その投票が終わると、次の質問を公開できます。"
+  },
+  "You declined the last request.": {
+    "ja-JP": "前回のリクエストを拒否しました。"
+  },
+  "You sign these terms first. Then you see the network fee and decide about the payment.": {
+    "ja-JP": "まずこの条件に署名します。その後、ネットワーク手数料を確認してから支払いを決められます。"
+  },
+  "Your account ID becomes part of the public record of this meeting.": {
+    "ja-JP": "あなたのアカウントIDは、この会議の公開記録に残ります。"
+  },
+  "Enter the IDs of a record to read it.": {
+    "ja-JP": "記録のIDを入力すると読み込めます。"
+  },
+  "64 characters: 0 to 9 and a to f.": {
+    "ja-JP": "0〜9とa〜fの64文字で入力してください。"
+  },
+  "Getting the call ready…": {
+    "ja-JP": "通話を準備しています…"
+  },
+  "Keep this app open during the call. Android turns the microphone off in the background.": {
+    "ja-JP": "通話中はこのアプリを開いたままにしてください。Androidはバックグラウンドのアプリのマイクを切ります。"
+  },
+  "Now": {
+    "ja-JP": "今すぐ"
+  },
+  "Start now instead": {
+    "ja-JP": "今すぐ開始に戻す"
+  },
+  "The call could not be set up on this device. Update Android System WebView, then try again.": {
+    "ja-JP": "この端末で通話を準備できませんでした。Android System WebViewを更新してから、もう一度お試しください。"
+  },
+  "Waiting for your guest…": {
+    "ja-JP": "ゲストの参加を待っています…"
+  },
+  "Next charge": {
+    "ja-JP": "次回の請求"
+  },
+  "The time on this device does not match the network. Turn on automatic date and time, then try again.": {
+    "ja-JP": "この端末の時刻がネットワークと合っていません。日付と時刻の自動設定をオンにしてから、もう一度お試しください。"
+  },
+  "Price": {
+    "ja-JP": "価格"
+  },
+  "Network ready": {
+    "ja-JP": "ネットワークに接続済み"
+  },
+  "Raw message signature": {
+    "ja-JP": "メッセージの署名"
+  },
+  "Wallet-based meeting links": {
+    "ja-JP": "ウォレットで始めるビデオ会議"
+  },
+  "Bonded": {
+    "ja-JP": "ステーキング中"
+  },
+  "Choose a validator and manage stake": {
+    "ja-JP": "バリデーターを選び、ステーキングを管理"
+  },
+  "40-character lowercase commit OID": {
+    "ja-JP": "小文字40桁のコミットID"
+  },
+  "Accepted tx": {
+    "ja-JP": "承認された取引"
+  },
+  "Rejected tx": {
+    "ja-JP": "拒否された取引"
+  },
+  "Accounts": {
+    "ja-JP": "アカウント"
+  },
+  "Activity totals": {
+    "ja-JP": "履歴の合計"
+  },
+  "Apartment name (optional)": {
+    "ja-JP": "区画名（任意）"
+  },
+  "Approve and sign": {
+    "ja-JP": "承認して署名"
+  },
+  "Approve transaction signature?": {
+    "ja-JP": "取引への署名を承認しますか？"
+  },
+  "Available actions": {
+    "ja-JP": "できる操作"
+  },
+  "Back up recovery phrase": {
+    "ja-JP": "リカバリーフレーズをバックアップ"
+  },
+  "Cancel at period end": {
+    "ja-JP": "期間終了時に解約"
+  },
+  "Canceled": {
+    "ja-JP": "解約済み"
+  },
+  "Canceling at period end": {
+    "ja-JP": "期間終了時に解約予定"
+  },
+  "Canonical account QR": {
+    "ja-JP": "アカウントの正式なQRコード"
+  },
+  "Charge now": {
+    "ja-JP": "今すぐ支払う"
+  },
+  "Cold": {
+    "ja-JP": "コールド"
+  },
+  "Hot": {
+    "ja-JP": "ホット"
+  },
+  "Warm": {
+    "ja-JP": "ウォーム"
+  },
+  "Connected": {
+    "ja-JP": "接続済み"
+  },
+  "Connected at": {
+    "ja-JP": "接続日時"
+  },
+  "Connecting…": {
+    "ja-JP": "接続しています…"
+  },
+  "Copy invite link": {
+    "ja-JP": "招待リンクをコピー"
+  },
+  "Disconnected": {
+    "ja-JP": "切断済み"
+  },
+  "Draining": {
+    "ja-JP": "終了準備中"
+  },
+  "Enter an immutable source, then inspect its lease status.": {
+    "ja-JP": "固定されたリビジョンを入力して、リースの状況を確認してください。"
+  },
+  "Exit class": {
+    "ja-JP": "出口の種類"
+  },
+  "Exiting": {
+    "ja-JP": "退出手続き中"
+  },
+  "Expires": {
+    "ja-JP": "有効期限"
+  },
+  "Expires at": {
+    "ja-JP": "有効期限"
+  },
+  "Explorer QR and network status": {
+    "ja-JP": "アカウントのQRコードとネットワークの状態"
+  },
+  "Finalize Unbond": {
+    "ja-JP": "ステーキング解除を完了"
+  },
+  "Finalized height": {
+    "ja-JP": "確定済みブロック高"
+  },
+  "Governed SCCP routes and committed cross-chain messages": {
+    "ja-JP": "SCCPの経路と、確定済みのチェーン間メッセージ"
+  },
+  "Host wallet": {
+    "ja-JP": "ホストのウォレット"
+  },
+  "Hugging Face shared leases": {
+    "ja-JP": "Hugging Face 共同リース"
+  },
+  "Inspect status": {
+    "ja-JP": "状況を確認"
+  },
+  "Join meeting": {
+    "ja-JP": "ミーティングに参加"
+  },
+  "Join one immutable model source and inspect its authoritative lease state on Torii.": {
+    "ja-JP": "固定されたモデルを共同で借り、リースの状況を確認します。"
+  },
+  "Join shared lease": {
+    "ja-JP": "共同リースに参加"
+  },
+  "Joining meeting…": {
+    "ja-JP": "ミーティングに参加しています…"
+  },
+  "Keep subscription": {
+    "ja-JP": "サブスクリプションを続ける"
+  },
+  "Launch and monitor live services": {
+    "ja-JP": "モデルの共同リースに参加し、状況を確認"
+  },
+  "Lease coordinates": {
+    "ja-JP": "リースの内容"
+  },
+  "Lease term (hours)": {
+    "ja-JP": "リース期間（時間）"
+  },
+  "Low latency": {
+    "ja-JP": "低遅延"
+  },
+  "Meeting invite link is invalid.": {
+    "ja-JP": "招待リンクが正しくありません。"
+  },
+  "Member active": {
+    "ja-JP": "参加中"
+  },
+  "No DNS servers configured.": {
+    "ja-JP": "DNSサーバーは設定されていません。"
+  },
+  "No VPN receipts yet.": {
+    "ja-JP": "VPNの利用記録はまだありません。"
+  },
+  "No camera or microphone device is available.": {
+    "ja-JP": "カメラまたはマイクが見つかりません。"
+  },
+  "No lease pool yet": {
+    "ja-JP": "共同リースはまだありません"
+  },
+  "No live plans found.": {
+    "ja-JP": "利用できるプランはありません。"
+  },
+  "No pending unbond requests for the selected validator.": {
+    "ja-JP": "選択したバリデーターで解除待ちのステーキングはありません。"
+  },
+  "No recent SCCP messages found.": {
+    "ja-JP": "最近のSCCPメッセージはありません。"
+  },
+  "Observed supply": {
+    "ja-JP": "確認された供給量"
+  },
+  "Offline evidence": {
+    "ja-JP": "オフライン取引の証拠"
+  },
+  "Open explorer": {
+    "ja-JP": "エクスプローラーを開く"
+  },
+  "Past due": {
+    "ja-JP": "支払い遅延"
+  },
+  "Paste a 12- or 24-word recovery phrase to derive the same wallet keys locally.": {
+    "ja-JP": "12単語または24単語のリカバリーフレーズを貼り付けてください。鍵はこの端末の中で復元されます。"
+  },
+  "Payload bytes": {
+    "ja-JP": "データのバイト数"
+  },
+  "Signing payload bytes": {
+    "ja-JP": "署名するデータのバイト数"
+  },
+  "Pending Unbonds": {
+    "ja-JP": "解除待ちのステーキング"
+  },
+  "Pinned revision": {
+    "ja-JP": "固定リビジョン"
+  },
+  "Provider": {
+    "ja-JP": "提供元"
+  },
+  "Recent SCCP messages from Torii": {
+    "ja-JP": "最近のSCCPメッセージ"
+  },
+  "Recent VPN receipts": {
+    "ja-JP": "最近のVPN利用記録"
+  },
+  "Recurring payments": {
+    "ja-JP": "定期的な支払い"
+  },
+  "Referendum ID": {
+    "ja-JP": "市民投票ID"
+  },
+  "Referendum end height": {
+    "ja-JP": "投票終了のブロック高"
+  },
+  "Referendum start height": {
+    "ja-JP": "投票開始のブロック高"
+  },
+  "Reject": {
+    "ja-JP": "拒否"
+  },
+  "Rejected": {
+    "ja-JP": "拒否"
+  },
+  "Rejection reason": {
+    "ja-JP": "拒否の理由"
+  },
+  "Repository": {
+    "ja-JP": "リポジトリ"
+  },
+  "Resume": {
+    "ja-JP": "再開"
+  },
+  "Retired": {
+    "ja-JP": "終了済み"
+  },
+  "Review expires": {
+    "ja-JP": "確認の有効期限"
+  },
+  "SCCP Bridge": {
+    "ja-JP": "SCCPブリッジ"
+  },
+  "Scheduled start": {
+    "ja-JP": "開始予定"
+  },
+  "Stop scan": {
+    "ja-JP": "読み取りを停止"
+  },
+  "Storage class": {
+    "ja-JP": "ストレージの種類"
+  },
+  "Subscribe to plan": {
+    "ja-JP": "プランに登録"
+  },
+  "Suspended": {
+    "ja-JP": "停止中"
+  },
+  "This account has no subscriptions on the active network.": {
+    "ja-JP": "このネットワークには、このアカウントのサブスクリプションはありません。"
+  },
+  "This meeting has already ended.": {
+    "ja-JP": "このミーティングはすでに終了しています。"
+  },
+  "This request will not be signed or answered unless you approve it here.": {
+    "ja-JP": "ここで承認しない限り、署名も返答も行われません。"
+  },
+  "Title": {
+    "ja-JP": "タイトル"
+  },
+  "Traffic in": {
+    "ja-JP": "受信量"
+  },
+  "Traffic out": {
+    "ja-JP": "送信量"
+  },
+  "Unable to start Kaigi media: {message}": {
+    "ja-JP": "カメラとマイクを開始できませんでした：{message}"
+  },
+  "Untitled meeting": {
+    "ja-JP": "無題のミーティング"
+  },
+  "Meeting code": {
+    "ja-JP": "ミーティングコード"
+  },
+  "Meeting title": {
+    "ja-JP": "ミーティングの名前"
+  },
+  "Stake XOR": {
+    "ja-JP": "XORをステーキング"
+  },
+  "Waiting": {
+    "ja-JP": "待機中"
+  },
+  "Validator fee payouts": {
+    "ja-JP": "バリデーターへの手数料の支払い"
+  },
+  "Validator fee rules": {
+    "ja-JP": "バリデーターの手数料規則"
+  },
+  "Approve connection": {
+    "ja-JP": "接続を承認"
+  },
+  "Upload QR image": {
+    "ja-JP": "QRコードの画像を選択"
+  },
+  "Connected to {name}.": {
+    "ja-JP": "{name}さんと接続しました。"
+  },
+  "Unbond scheduling is unavailable because policy is not public.": {
+    "ja-JP": "解除の条件が公開されていないため、ステーキングの解除はまだ予約できません。"
+  },
+  "Use this QR when another wallet or explorer needs this account.": {
+    "ja-JP": "別のウォレットやエクスプローラーでこのアカウントを指定するときに、このQRコードを使ってください。"
+  },
+  "VPN ready": {
+    "ja-JP": "VPNを利用できます"
+  },
+  "VPN settlement pending": {
+    "ja-JP": "VPNの決済待ち"
+  },
+  "VPN unavailable": {
+    "ja-JP": "VPNを利用できません"
+  },
+  "XOR supply": {
+    "ja-JP": "XORの供給量"
+  },
+  "Fee payer": {
+    "ja-JP": "手数料の支払者"
+  },
+  "Pay with a QR or account": {
+    "ja-JP": "QRコードまたはアカウントIDで支払い"
+  },
+  "Leave": {
+    "ja-JP": "退出"
+  },
+  "Remove": {
+    "ja-JP": "削除"
+  },
+  "No live plans found": {
+    "ja-JP": "利用できるプランはありません"
+  },
+  "IrohaConnect Pairing": {
+    "ja-JP": "IrohaConnectのペアリング"
+  },
+  "Revision": {
+    "ja-JP": "リビジョン"
+  },
+  "Data received": {
+    "ja-JP": "受信量"
+  },
+  "Data sent": {
+    "ja-JP": "送信量"
+  },
+  "Prepared, not open yet": {
+    "ja-JP": "準備中 (未開通)"
+  },
+  "Open in both directions": {
+    "ja-JP": "双方向で利用可能"
+  },
+  "Incoming only": {
+    "ja-JP": "受け取りのみ"
+  },
+  "Closed for good": {
+    "ja-JP": "廃止済み"
+  },
+  "This note is too long. Shorten it.": {
+    "ja-JP": "備考が長すぎます。短くしてください。"
+  },
+  "This wallet holds none of this asset.": {
+    "ja-JP": "このウォレットは、この資産を保有していません。"
+  },
+  "Backup made on": {
+    "ja-JP": "バックアップの作成日"
+  },
+  "The call could not be set up on this device. Close the call and try again.": {
+    "ja-JP": "この端末で通話を準備できませんでした。通話を終了して、もう一度お試しください。"
+  },
+  "This backup holds a type of key that this app does not use. Open it in the desktop wallet.": {
+    "ja-JP": "このバックアップの鍵の種類には、このアプリは対応していません。デスクトップ版のウォレットで開いてください。"
+  },
+  "This device does not have enough free memory for the backup. Close other apps and try again.": {
+    "ja-JP": "バックアップに必要な空きメモリが足りません。ほかのアプリを閉じてから、もう一度お試しください。"
+  },
+  "Unable to save backup.": {
+    "ja-JP": "バックアップを保存できません。"
+  },
+  "The backup was not saved": {
+    "ja-JP": "バックアップは保存されていません"
+  },
+  "The backup was not opened": {
+    "ja-JP": "バックアップを開けませんでした"
+  },
+  "You will get a recovery phrase to write on paper or keep in an encrypted file. It is the only way back into this wallet.": {
+    "ja-JP": "リカバリーフレーズが表示されます。紙に書き留めるか、暗号化したファイルに保存してください。このウォレットを復元する唯一の方法です。"
   }
 }

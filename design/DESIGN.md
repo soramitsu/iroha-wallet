@@ -33,6 +33,11 @@ artwork in right-to-left languages. On a stage narrower than 580 points make it
 at least 330 tall and rest the Send and Receive buttons on the waves at the
 bottom, side by side, so the sun shows between them and the balance.
 
+Behind an amount a star reads as a decimal point. Draw stars only in the last
+40 % of the stage, away from the balance, and none on a stage narrower than 580
+points. The tight tracking of `display` is for digits only: leave the marks
+between them at normal spacing on both sides, or a comma touches the next digit.
+
 **Crest (kamon).** Every asset and account has one, drawn from its ID, so people
 can recognise it at a glance. There are only a few hundred, so two IDs can share
 one. A crest is never a check of identity and never appears without the name or

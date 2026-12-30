@@ -78,6 +78,14 @@
           "android": "no"
         },
         {
+          "id": "encrypted-backup",
+          "what": "Save an encrypted backup file and restore from it",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
           "id": "switch",
           "what": "Switch between saved wallets",
           "js": "yes",
@@ -394,7 +402,7 @@
         },
         {
           "id": "connect",
-          "what": "Connect and disconnect",
+          "what": "Connect and disconnect (Linux only: current Iroha has no tunnel for other systems)",
           "js": "yes",
           "macos": "no",
           "ios": "no",
@@ -472,6 +480,14 @@
           "macos": "no",
           "ios": "no",
           "android": "no"
+        },
+        {
+          "id": "links",
+          "what": "Open iroha:// links from other apps",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
         }
       ]
     },
@@ -485,6 +501,14 @@
         {
           "id": "network",
           "what": "Switch between TAIRA and MINAMOTO",
+          "js": "yes",
+          "macos": "no",
+          "ios": "no",
+          "android": "no"
+        },
+        {
+          "id": "server",
+          "what": "Use another server address",
           "js": "yes",
           "macos": "no",
           "ios": "no",

@@ -291,6 +291,14 @@ const sample: Partial<IrohaBridge> = {
     qrVersion: 1,
     svg: sampleQrSvg(),
   }),
+  // As long as a real request, but no wallet can read it.
+  encodePaymentRequest: () => "0123456789".repeat(40),
+  decodePaymentRequest: () => ({
+    accountId: ACCOUNT_ID,
+    assetDefinitionId: XOR,
+    amount: "150.5",
+    note: "Tea",
+  }),
   getNetworkStats: async () => ({
     collectedAtMs: now,
     xorAssetDefinitionId: XOR,

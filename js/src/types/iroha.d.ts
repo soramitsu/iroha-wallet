@@ -199,6 +199,19 @@ export interface NetworkStatsResponse {
   partial: boolean;
 }
 
+/** What a payee asks for. Nothing in it is signed, so the payer reviews all of it. */
+export interface PaymentRequest {
+  accountId: string;
+  assetDefinitionId: string | null;
+  amount: string | null;
+  note: string | null;
+}
+
+export interface PaymentRequestNetwork {
+  networkId: string;
+  networkPrefix: number;
+}
+
 export type ExplorerAccountQrResponse = ToriiExplorerAccountQrSnapshot;
 
 export type VpnExitClass = "standard" | "low-latency" | "high-security";
@@ -950,6 +963,14 @@ export interface IrohaBridge
     toriiUrl: string;
     accountId: string;
   }): Promise<ExplorerAccountQrResponse>;
+  encodePaymentRequest(
+    request: PaymentRequest,
+    network: PaymentRequestNetwork,
+  ): string;
+  decodePaymentRequest(
+    digits: string,
+    network: PaymentRequestNetwork,
+  ): PaymentRequest;
   getVpnAvailability(input: { toriiUrl: string }): Promise<VpnAvailability>;
   getVpnProfile(input: { toriiUrl: string }): Promise<VpnProfile | null>;
   getVpnStatus(input?: Partial<VpnAuthContext>): Promise<VpnStatus>;

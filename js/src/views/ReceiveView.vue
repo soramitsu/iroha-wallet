@@ -2,15 +2,56 @@
   <section class="receive-shell">
     <div class="receive-layout">
       <div class="receive-qr-workspace">
+        <SegmentedControl
+          v-model="mode"
+          :label="t('Receive')"
+          :options="[
+            { value: 'address', label: t('Account ID') },
+            { value: 'request', label: t('Ask for an amount') },
+          ]"
+        />
+        <div v-if="mode === 'request'" class="receive-request">
+          <FieldGroup
+            v-slot="{ describedby }"
+            for-id="receive-amount"
+            :label="t('Amount (XOR)')"
+            :error="amountError"
+          >
+            <input
+              id="receive-amount"
+              v-model.trim="amount"
+              inputmode="decimal"
+              autocomplete="off"
+              :aria-describedby="describedby"
+            />
+          </FieldGroup>
+          <FieldGroup
+            v-slot="{ describedby }"
+            for-id="receive-note"
+            :label="t('Note (optional)')"
+            :description="t('The payer sees this note before paying.')"
+          >
+            <input
+              id="receive-note"
+              v-model="note"
+              :maxlength="MAX_NOTE"
+              autocomplete="off"
+              :aria-describedby="describedby"
+            />
+          </FieldGroup>
+        </div>
         <div class="qr-panel" :aria-busy="loading || undefined">
           <img
-            v-if="qrImageSrc"
+            v-if="shownImageSrc"
             class="qr"
             data-testid="receive-qr-image"
-            :src="qrImageSrc"
+            :src="shownImageSrc"
             :alt="t('Wallet address QR code')"
           />
           <p v-else class="helper">{{ message }}</p>
+          <strong v-if="requestSvg" class="requested-amount">{{
+            requestedAmount
+          }}</strong>
         </div>
         <div class="receive-actions">
           <AppButton
@@ -20,20 +61,20 @@
           >
             {{ t("Copy address") }}
           </AppButton>
-          <AppButton :disabled="!qrSnapshot?.svg" @click="saveQr">
+          <AppButton :disabled="!shownSvg" @click="saveQr">
             {{ t("Save QR") }}
           </AppButton>
           <AppButton
             v-if="canShareQr"
             variant="secondary"
-            :disabled="!qrSnapshot?.svg"
+            :disabled="!shownSvg"
             @click="shareQr"
           >
             {{ t("Share QR") }}
           </AppButton>
         </div>
         <p
-          v-if="message && qrImageSrc"
+          v-if="message && shownImageSrc"
           class="helper receive-message"
           role="status"
         >
@@ -97,17 +138,34 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import KamonCrest from "@/components/KamonCrest.vue";
-import { AppButton, TechnicalDisclosure } from "@/components/ui";
+import {
+  AppButton,
+  FieldGroup,
+  SegmentedControl,
+  TechnicalDisclosure,
+} from "@/components/ui";
 import { useAppI18n } from "@/composables/useAppI18n";
 import { CHAIN_PRESETS } from "@/constants/chains";
-import { getExplorerAccountQr } from "@/services/iroha";
+import { encodePaymentRequest, getExplorerAccountQr } from "@/services/iroha";
 import { useSessionStore } from "@/stores/session";
 import type { ExplorerAccountQrResponse } from "@/types/iroha";
 import { getPublicAccountId } from "@/utils/accountId";
+import {
+  SORA_XOR_ASSET_DEFINITION_ID,
+  formatAssetDefinitionLabel,
+} from "@/utils/assetId";
 import { toUserFacingErrorMessage } from "@/utils/errorMessage";
+import { renderQrSvg } from "@/utils/paymentQr";
+import {
+  formatDisplayQuantity,
+  parseCanonicalQuantity,
+} from "@/utils/quantity";
+
+/** Fits the 128 bytes a request allows, whatever the script. */
+const MAX_NOTE = 42;
 
 const session = useSessionStore();
-const { t } = useAppI18n();
+const { t, localeStore } = useAppI18n();
 const networkLabel = computed(() => {
   const preset = CHAIN_PRESETS.find(
     (item) =>
@@ -121,7 +179,10 @@ const accountId = computed(() =>
   getPublicAccountId(activeAccount.value, session.connection.networkPrefix),
 );
 const qrSnapshot = ref<ExplorerAccountQrResponse | null>(null);
-const qrImageSrc = ref("");
+const mode = ref("address");
+const amount = ref("");
+const note = ref("");
+const requestSvg = ref("");
 const loading = ref(false);
 const message = ref("");
 let requestGeneration = 0;
@@ -135,7 +196,6 @@ const refresh = async () => {
   const requestedAccountId = accountId.value.trim();
   const generation = ++requestGeneration;
   qrSnapshot.value = null;
-  qrImageSrc.value = "";
   message.value = "";
   if (!toriiUrl || !requestedAccountId) {
     message.value = t("Configure an account before generating QR codes.");
@@ -149,9 +209,6 @@ const refresh = async () => {
     });
     if (generation !== requestGeneration) return;
     qrSnapshot.value = snapshot;
-    qrImageSrc.value = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-      snapshot.svg,
-    )}`;
     message.value = t("QR ready.");
   } catch (cause) {
     if (generation !== requestGeneration) return;
@@ -160,6 +217,62 @@ const refresh = async () => {
     );
   } finally {
     if (generation === requestGeneration) loading.value = false;
+  }
+};
+
+const amountError = computed(() => {
+  if (!amount.value) return "";
+  try {
+    if (parseCanonicalQuantity(amount.value).mantissa > 0n) return "";
+  } catch (cause) {
+    return t(
+      toUserFacingErrorMessage(
+        cause,
+        t("{label} must be greater than zero.", { label: t("Amount") }),
+      ),
+    );
+  }
+  return t("{label} must be greater than zero.", { label: t("Amount") });
+});
+const requestedAmount = computed(
+  () =>
+    `${formatDisplayQuantity(amount.value, localeStore.current)} ${formatAssetDefinitionLabel(SORA_XOR_ASSET_DEFINITION_ID)}`,
+);
+/** Until there is an amount to ask for, the code shows the address alone. */
+const shownSvg = computed(
+  () => requestSvg.value || qrSnapshot.value?.svg || "",
+);
+const shownImageSrc = computed(() =>
+  shownSvg.value
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shownSvg.value)}`
+    : "",
+);
+let requestDraw = 0;
+const drawRequest = async () => {
+  const draw = ++requestDraw;
+  requestSvg.value = "";
+  if (mode.value !== "request" || !amount.value || amountError.value) return;
+  try {
+    const svg = await renderQrSvg(
+      encodePaymentRequest(
+        {
+          accountId: accountId.value,
+          assetDefinitionId: SORA_XOR_ASSET_DEFINITION_ID,
+          amount: amount.value,
+          note: note.value.trim() || null,
+        },
+        {
+          networkId: session.connection.networkId,
+          networkPrefix: session.connection.networkPrefix,
+        },
+      ),
+    );
+    if (draw === requestDraw) requestSvg.value = svg;
+  } catch (cause) {
+    if (draw !== requestDraw) return;
+    message.value = t(
+      toUserFacingErrorMessage(cause, t("Failed to render QR.")),
+    );
   }
 };
 
@@ -176,8 +289,8 @@ const copyAddress = async () => {
 };
 
 const qrFile = computed(() =>
-  qrSnapshot.value?.svg && typeof File === "function"
-    ? new File([qrSnapshot.value.svg], "sora-wallet-address.svg", {
+  shownSvg.value && typeof File === "function"
+    ? new File([shownSvg.value], "sora-wallet-address.svg", {
         type: "image/svg+xml",
       })
     : null,
@@ -194,12 +307,10 @@ const canShareQr = computed(() => {
   }
 });
 const saveQr = async () => {
-  if (!qrSnapshot.value?.svg) return;
+  if (!shownSvg.value) return;
   const generation = requestGeneration;
   try {
-    const result = await window.iroha.saveAccountQr({
-      svg: qrSnapshot.value.svg,
-    });
+    const result = await window.iroha.saveAccountQr({ svg: shownSvg.value });
     if (generation === requestGeneration && result.status === "saved")
       message.value = t("QR saved.");
   } catch (cause) {
@@ -221,6 +332,7 @@ const shareQr = async () => {
 };
 onBeforeUnmount(() => {
   requestGeneration += 1;
+  requestDraw += 1;
 });
 
 watch(
@@ -234,6 +346,16 @@ watch(
   () => void refresh(),
   { immediate: true },
 );
+watch(
+  () => [
+    mode.value,
+    amount.value,
+    note.value,
+    accountId.value,
+    session.connection.networkId,
+  ],
+  () => void drawRequest(),
+);
 </script>
 
 <style scoped>
@@ -246,7 +368,7 @@ watch(
   display: grid;
   grid-template-columns: minmax(320px, 1fr) minmax(280px, 0.8fr);
   gap: clamp(var(--space-5), 6vw, var(--space-7));
-  align-items: center;
+  align-items: start;
 }
 
 .receive-qr-workspace,
@@ -272,6 +394,18 @@ watch(
   padding: var(--space-3);
   border-radius: var(--radius-control);
   background: #fff;
+}
+
+.receive-request {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.requested-amount {
+  margin-top: var(--space-3);
+  color: var(--color-text-strong);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .receive-actions {

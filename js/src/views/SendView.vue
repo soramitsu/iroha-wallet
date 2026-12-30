@@ -121,6 +121,14 @@
             {{ networkWritePrerequisite }}
           </p>
           <p v-if="scannerMessage" class="helper">{{ scannerMessage }}</p>
+          <p
+            v-if="codeError"
+            class="helper"
+            role="alert"
+            data-testid="send-code-error"
+          >
+            {{ codeError }}
+          </p>
           <div class="send-actions">
             <AppButton
               v-if="pendingRecoveryFailed"
@@ -280,6 +288,7 @@ import {
   prepareAssetTransfer,
   confirmAssetTransfer,
   cancelAssetTransfer,
+  decodePaymentRequest,
 } from "@/services/iroha";
 import { useEndpointStore } from "@/stores/endpoint";
 import { useSessionStore } from "@/stores/session";
@@ -302,6 +311,7 @@ import {
   parseCanonicalQuantity,
   type CanonicalQuantity,
 } from "@/utils/quantity";
+import { isPaymentRequestCode } from "@/utils/paymentQr";
 import { appendTransactionFee } from "@/utils/transactionFee";
 import { assertFinalizedSubmissionResult } from "@/utils/transactionFinality";
 
@@ -407,13 +417,38 @@ const parsedBalance = computed<CanonicalQuantity | null>(() => {
   }
 });
 const scannerSheetOpen = ref(false);
+const codeError = ref("");
 const scanner = useQrScanner(
   (payload) => {
-    form.destination = payload.trim();
     closeScanner();
+    fillFromCode(payload.trim());
   },
   { translate: t },
 );
+/** A code only fills the form. Every part of it is still reviewed before paying. */
+const fillFromCode = (code: string) => {
+  codeError.value = "";
+  if (!isPaymentRequestCode(code)) {
+    form.destination = code;
+    return;
+  }
+  try {
+    const request = decodePaymentRequest(code, {
+      networkId: session.connection.networkId,
+      networkPrefix: session.connection.networkPrefix,
+    });
+    form.destination = request.accountId;
+    if (request.assetDefinitionId) {
+      selectedAssetDefinitionId.value = request.assetDefinitionId;
+    }
+    if (request.amount) form.quantity = request.amount;
+    if (request.note) form.memo = request.note;
+  } catch {
+    codeError.value = t(
+      "This payment code is damaged or made for another network.",
+    );
+  }
+};
 const scannerVideoRef = scanner.videoRef;
 const scannerFileInputRef = scanner.fileInputRef;
 const scannerMessage = scanner.message;

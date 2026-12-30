@@ -1189,6 +1189,7 @@ button.card:active:not(:disabled),
 }
 
 .dawn-stage {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   min-width: 0;
@@ -1234,13 +1235,22 @@ button.card:active:not(:disabled),
   stop-color: var(--gradient-sun-glow-2);
 }
 
+/* Behind an amount a star reads as a decimal point, so stars keep to the end of
+   the stage, and a narrow stage has none. */
 .dawn-stars {
   display: none;
+  clip-path: inset(0 0 0 60%);
   fill: var(--color-text-strong);
 }
 
 :root[data-theme="dark"] .dawn-stars {
   display: block;
+}
+
+@container (max-width: 580px) {
+  :root[data-theme="dark"] .dawn-stars {
+    display: none;
+  }
 }
 
 .dawn-mist {

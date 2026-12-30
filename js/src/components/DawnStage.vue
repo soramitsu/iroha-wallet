@@ -26,15 +26,6 @@
         :height="stage.height"
         :fill="`url(#${id}-sky)`"
       />
-      <g class="dawn-stars">
-        <circle
-          v-for="[cx, cy, r] in stage.stars"
-          :key="cx"
-          :cx="cx"
-          :cy="cy"
-          :r="r"
-        />
-      </g>
       <g class="dawn-sun">
         <circle
           :cx="stage.sun.cx"
@@ -71,6 +62,21 @@
           />
         </template>
       </g>
+    </svg>
+    <svg
+      class="dawn-stage-art dawn-stars"
+      :viewBox="`0 0 ${stage.width} ${stage.height}`"
+      preserveAspectRatio="xMaxYMax slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle
+        v-for="[cx, cy, r] in stage.stars"
+        :key="cx"
+        :cx="cx"
+        :cy="cy"
+        :r="r"
+      />
     </svg>
     <div class="dawn-stage-content"><slot /></div>
   </div>

@@ -54,8 +54,6 @@ import {
   buildJoinKaigiInstruction,
   buildRegisterAccountInstruction,
   buildTransferAssetInstruction,
-  encodeAssetDefinitionIdNoritoValue,
-  encodeQuantityNoritoValue,
   hashSignedTransaction,
   inspectSubscriptionTriggerAction,
   normalizeAssetDefinitionId,
@@ -119,7 +117,6 @@ import type {
   SoraCloudHfLeaseLeaveInput,
   SoraCloudHfLeaseStatusInput,
   SoraCloudHfLeaseStatusResponseView,
-  SoraCloudStorageClassView,
   SubscriptionActionResponseView,
   SubscriptionCreateInput,
   SubscriptionListInput,
@@ -177,6 +174,11 @@ import {
   SORACLOUD_LEASE_JOIN_CONFIRMATION_CHANNEL,
   requireExactSoraCloudJoinInstruction,
 } from "./soraCloudLeaseJoinBoundary";
+import { decodePaymentRequest, encodePaymentRequest } from "./paymentRequest";
+import {
+  leaseJoinProvenanceBytes,
+  leaseJoinRequestBody,
+} from "./soraCloudProvenance";
 import {
   deriveAccountAddressView,
   normalizeCanonicalAccountIdLiteral,
@@ -2488,81 +2490,6 @@ const normalizeSoraCloudMutationDraft = (
   };
 };
 
-const encodeSoracloudCompactLength = (value: number): Buffer => {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error("SoraCloud Norito field length must be a safe integer.");
-  }
-  let remaining = BigInt(value);
-  const bytes: number[] = [];
-  do {
-    let byte = Number(remaining & 0x7fn);
-    remaining >>= 7n;
-    if (remaining !== 0n) byte |= 0x80;
-    bytes.push(byte);
-  } while (remaining !== 0n);
-  return Buffer.from(bytes);
-};
-
-const encodeSoracloudNoritoField = (payload: Uint8Array): Buffer => {
-  const bytes = Buffer.from(payload);
-  return Buffer.concat([encodeSoracloudCompactLength(bytes.length), bytes]);
-};
-
-const encodeSoracloudStringValue = (value: string): Buffer =>
-  encodeSoracloudNoritoField(Buffer.from(value, "utf8"));
-
-const encodeSoracloudOptionalStringValue = (value: string | null): Buffer =>
-  value === null
-    ? Buffer.of(0)
-    : Buffer.concat([
-        Buffer.of(1),
-        encodeSoracloudNoritoField(encodeSoracloudStringValue(value)),
-      ]);
-
-const encodeSoracloudStorageClassValue = (
-  value: SoraCloudStorageClassView,
-): Buffer => {
-  const discriminant = { hot: 0, warm: 1, cold: 2 }[value];
-  const bytes = Buffer.alloc(4);
-  bytes.writeUInt32LE(discriminant, 0);
-  return bytes;
-};
-
-const encodeSoracloudU64Value = (value: number): Buffer => {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error("SoraCloud lease_term_ms must be a positive safe integer.");
-  }
-  const bytes = Buffer.alloc(8);
-  bytes.writeBigUInt64LE(BigInt(value), 0);
-  return bytes;
-};
-
-const encodeSoracloudHfLeaseJoinProvenancePayload = (
-  payload: ReturnType<typeof buildSoracloudHfSharedLeaseJoinDraft>["payload"],
-): Buffer => {
-  const fields = [
-    encodeSoracloudStringValue(payload.repo_id),
-    encodeSoracloudStringValue(payload.revision),
-    encodeSoracloudStringValue(payload.service_name),
-    encodeSoracloudOptionalStringValue(payload.apartment_name),
-    encodeSoracloudStorageClassValue(payload.storage_class),
-    encodeSoracloudU64Value(payload.lease_term_ms),
-    Buffer.from(
-      encodeAssetDefinitionIdNoritoValue(
-        payload.lease_asset_definition_id,
-        "SoraCloud HF lease asset definition",
-      ),
-    ),
-    Buffer.from(
-      encodeQuantityNoritoValue(
-        payload.base_fee,
-        "SoraCloud HF lease base fee",
-      ),
-    ),
-  ];
-  return Buffer.concat(fields.map(encodeSoracloudNoritoField));
-};
-
 const normalizeSoraCloudHfLeaseReadContext = (
   input: SoraCloudHfLeaseStatusInput,
 ) => {
@@ -2769,19 +2696,17 @@ const joinSoraCloudHfLeaseOnTorii = async (
     { algorithm: normalizeBridgeSigningAlgorithm(material.signingAlgorithm) },
   );
   const signature = Buffer.from(
-    sign(
-      encodeSoracloudHfLeaseJoinProvenancePayload(draft.payload),
-      privateKey,
-      {
-        algorithm: normalizeBridgeSigningAlgorithm(material.signingAlgorithm),
-      },
-    ),
+    sign(leaseJoinProvenanceBytes(draft.payload), privateKey, {
+      algorithm: normalizeBridgeSigningAlgorithm(material.signingAlgorithm),
+    }),
   )
     .toString("hex")
     .toUpperCase();
-  const body = assembleSoracloudHfSharedLeaseJoinRequest(draft, {
-    join: { signer, signature },
-  });
+  const body = leaseJoinRequestBody(
+    assembleSoracloudHfSharedLeaseJoinRequest(draft, {
+      join: { signer, signature },
+    }),
+  );
   const request = await buildSignedSoraCloudJsonRequest({
     toriiUrl: input.toriiUrl,
     accountId: context.accountId,
@@ -4105,6 +4030,8 @@ const api: IrohaBridge = {
       normalizedAccountId,
     );
   },
+  encodePaymentRequest,
+  decodePaymentRequest,
   getVpnAvailability(input) {
     return ipcRenderer.invoke("vpn:getAvailability", input);
   },

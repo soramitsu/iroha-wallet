@@ -380,18 +380,41 @@ const writeFeatureTable = () => {
   );
 };
 
-/** The phrases are public BIP39 test phrases. Nobody should hold funds on them. */
-const accountVectors = () => {
-  const content = readFileSync(join(design, "account-vectors.json"), "utf8");
-  for (const path of [
-    "js/tests/fixtures/account-vectors.json",
-    "wallet-kit/Tests/WalletCoreTests/Resources/account-vectors.json",
-    "wallet-kit/SDK/Tests/WalletSDKTests/Resources/account-vectors.json",
-    "android/app/src/test/resources/account-vectors.json",
-    "android/app/src/androidTestSdk/assets/account-vectors.json",
-  ]) {
-    write(path, content);
+/**
+ * Files that hold every app to the same accounts and signed bytes. The phrases
+ * are public BIP39 test phrases. Nobody should hold funds on them.
+ */
+const testVectors = () => {
+  const native = [
+    "wallet-kit/SDK/Tests/WalletSDKTests/Resources",
+    "android/app/src/androidTestSdk/assets",
+  ];
+  const copies = {
+    "account-vectors.json": [
+      "js/tests/fixtures",
+      "wallet-kit/Tests/WalletCoreTests/Resources",
+      "android/app/src/test/resources",
+      ...native,
+    ],
+    "backup-vectors.json": [
+      "wallet-kit/Tests/WalletCoreTests/Resources",
+      "android/app/src/test/resources",
+    ],
+    "instruction-vectors.json": native,
+    "provenance-vectors.json": ["js/tests/fixtures", ...native],
+  };
+  for (const [name, directories] of Object.entries(copies)) {
+    if (!existsSync(join(design, name))) continue;
+    const content = readFileSync(join(design, name), "utf8");
+    for (const directory of directories) write(`${directory}/${name}`, content);
   }
+};
+
+/** The web page that carries a call's sound and picture in the native apps. */
+const callPage = () => {
+  const content = readFileSync(join(design, "../kaigi-media/call.html"), "utf8");
+  write("wallet-kit/Sources/WalletUI/Resources/kaigi-call.html", content);
+  write("android/app/src/main/assets/kaigi-call.html", content);
 };
 
 const vectors = () => {
@@ -411,7 +434,8 @@ writeJs();
 writeSwift();
 writeKotlin();
 vectors();
-accountVectors();
+callPage();
+testVectors();
 writeFeatureTable();
 await writeCopy();
 if (stale.length > 0) {

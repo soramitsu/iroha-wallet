@@ -1,0 +1,30 @@
+{
+  "lease_joins": [
+    {
+      "payload": {
+        "repo_id": "openai/gpt-oss",
+        "revision": "0123456789abcdef0123456789abcdef01234567",
+        "service_name": "gpt_oss_inference",
+        "apartment_name": null,
+        "storage_class": "Warm",
+        "lease_term_ms": 604800000,
+        "lease_asset_definition_id": "61CtjvNd9T3THAR65GsMVHr82Bjc",
+        "base_fee": "12.5"
+      },
+      "payload_hex": "4e5254300000d11d49e79b0db58e5bc2d882af17e38a008a00000000000000bd5faec38ea5f41c020f0e6f70656e61692f6770742d6f737329283031323334353637383961626364656630313233343536373839616263646566303132333435363712116770745f6f73735f696e666572656e6365010004010000000800840c2400000000200167012501e2016f011701d2014c019001a9011701ad017f01130135014401720b05010000007d0401000000"
+    },
+    {
+      "payload": {
+        "repo_id": "sora/long-context-model",
+        "revision": "89abcdef0123456789abcdef0123456789abcdef",
+        "service_name": "assistant",
+        "apartment_name": "shared_apartment",
+        "storage_class": "Cold",
+        "lease_term_ms": 86400000,
+        "lease_asset_definition_id": "6TEAJqbb8oEPmLncoNiMRbLEK6tw",
+        "base_fee": "1"
+      },
+      "payload_hex": "4e5254300000d11d49e79b0db58e5bc2d882af17e38a009d00000000000000c6e56c8ba41a214e021817736f72612f6c6f6e672d636f6e746578742d6d6f64656c2928383961626364656630313233343536373839616263646566303132333435363738396162636465660a09617373697374616e74130111107368617265645f61706172746d656e74040200000008005c260500000000200187015a010d01fb0159019801410167019201b1016e0130018201950137012d0b0501000000010400000000"
+    }
+  ]
+}

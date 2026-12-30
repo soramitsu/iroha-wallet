@@ -11,10 +11,17 @@
           <p class="wallet-stage-label">{{ t("Available balance") }}</p>
           <div class="wallet-balance">
             <h2 data-testid="wallet-primary-balance">
-              <span>{{ primaryQuantityParts[0] }}</span
-              ><span class="wallet-balance-fraction">{{
-                primaryQuantityParts[1]
-              }}</span>
+              <span
+                v-for="(part, index) in primaryQuantityParts"
+                :key="index"
+                :class="{ 'wallet-balance-fraction': index === 1 }"
+                ><span
+                  v-for="(run, at) in part.split(/(\P{Nd}+)/u)"
+                  :key="at"
+                  :class="{ 'wallet-balance-mark': at % 2 === 1 }"
+                  >{{ run }}</span
+                ></span
+              >
             </h2>
             <p class="wallet-balance-unit" :title="primaryAsset?.asset">
               <KamonCrest
@@ -328,6 +335,11 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+/* Large digits stand close together, but the marks between them need room. */
+.wallet-balance-mark {
+  margin-left: 0.03em;
+  letter-spacing: 0;
+}
 .wallet-balance-fraction {
   color: var(--color-text-muted);
   font-weight: 600;
@@ -428,6 +440,8 @@ onBeforeUnmount(() => {
   .wallet-quick-actions .ui-button {
     min-width: 0;
     flex: 1 1 130px;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
   }
   .wallet-asset-list li {
     grid-template-columns: auto minmax(0, 1fr) auto;

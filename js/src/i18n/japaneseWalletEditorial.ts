@@ -179,4 +179,248 @@ export const JAPANESE_WALLET_EDITORIAL: Readonly<Record<string, string>> = {
     "利用枠はToriiのオフラインポリシーに基づきます。同期すると残りの金額と有効期限が更新されます。",
   "Register a hardware-backed offline wallet (e.g., macOS Secure Enclave) to keep your offline keys safer. Registration stays on-device; no data is sent to Torii.":
     "オフライン用の鍵を保護するため、macOS Secure Enclaveなどを使用するウォレットを登録します。登録情報はこのデバイスに保存され、Toriiには送信されません。",
+
+  // Corrections of machine translations that said something else.
+  "Network ready": "ネットワークに接続済み",
+  "Raw message signature": "メッセージの署名",
+  "Wallet-based meeting links": "ウォレットで始めるビデオ会議",
+  Bonded: "ステーキング中",
+  "Choose a validator and manage stake":
+    "バリデーターを選び、ステーキングを管理",
+  "40-character lowercase commit OID": "小文字40桁のコミットID",
+  "Accepted tx": "承認された取引",
+  "Rejected tx": "拒否された取引",
+  Accounts: "アカウント",
+  "Activity totals": "履歴の合計",
+  "Apartment name (optional)": "区画名（任意）",
+  "Approve and sign": "承認して署名",
+  "Approve transaction signature?": "取引への署名を承認しますか？",
+  "Available actions": "できる操作",
+  "Back up recovery phrase": "リカバリーフレーズをバックアップ",
+  "Cancel at period end": "期間終了時に解約",
+  Canceled: "解約済み",
+  "Canceling at period end": "期間終了時に解約予定",
+  "Canonical account QR": "アカウントの正式なQRコード",
+  "Charge now": "今すぐ支払う",
+  Cold: "コールド",
+  Hot: "ホット",
+  Warm: "ウォーム",
+  Connected: "接続済み",
+  "Connected at": "接続日時",
+  "Connecting…": "接続しています…",
+  "Copy invite link": "招待リンクをコピー",
+  Disconnected: "切断済み",
+  Draining: "終了準備中",
+  "Enter an immutable source, then inspect its lease status.":
+    "固定されたリビジョンを入力して、リースの状況を確認してください。",
+  "Exit class": "出口の種類",
+  Exiting: "退出手続き中",
+  Expires: "有効期限",
+  "Expires at": "有効期限",
+  "Explorer QR and network status": "アカウントのQRコードとネットワークの状態",
+  "Finalize Unbond": "ステーキング解除を完了",
+  "Finalized height": "確定済みブロック高",
+  "Governed SCCP routes and committed cross-chain messages":
+    "SCCPの経路と、確定済みのチェーン間メッセージ",
+  "Host wallet": "ホストのウォレット",
+  "Hugging Face shared leases": "Hugging Face 共同リース",
+  "Inspect status": "状況を確認",
+  "Join meeting": "ミーティングに参加",
+  "Join one immutable model source and inspect its authoritative lease state on Torii.":
+    "固定されたモデルを共同で借り、リースの状況を確認します。",
+  "Join shared lease": "共同リースに参加",
+  "Joining meeting…": "ミーティングに参加しています…",
+  "Keep subscription": "サブスクリプションを続ける",
+  "Launch and monitor live services": "モデルの共同リースに参加し、状況を確認",
+  "Lease coordinates": "リースの内容",
+  "Lease term (hours)": "リース期間（時間）",
+  "Low latency": "低遅延",
+  "Meeting invite link is invalid.": "招待リンクが正しくありません。",
+  "Member active": "参加中",
+  "No DNS servers configured.": "DNSサーバーは設定されていません。",
+  "No VPN receipts yet.": "VPNの利用記録はまだありません。",
+  "No camera or microphone device is available.":
+    "カメラまたはマイクが見つかりません。",
+  "No lease pool yet": "共同リースはまだありません",
+  "No live plans found.": "利用できるプランはありません。",
+  "No pending unbond requests for the selected validator.":
+    "選択したバリデーターで解除待ちのステーキングはありません。",
+  "No recent SCCP messages found.": "最近のSCCPメッセージはありません。",
+  "Observed supply": "確認された供給量",
+  "Offline evidence": "オフライン取引の証拠",
+  "Open explorer": "エクスプローラーを開く",
+  "Past due": "支払い遅延",
+  "Paste a 12- or 24-word recovery phrase to derive the same wallet keys locally.":
+    "12単語または24単語のリカバリーフレーズを貼り付けてください。鍵はこの端末の中で復元されます。",
+  "Payload bytes": "データのバイト数",
+  "Signing payload bytes": "署名するデータのバイト数",
+  "Pending Unbonds": "解除待ちのステーキング",
+  "Pinned revision": "固定リビジョン",
+  Provider: "提供元",
+  "Recent SCCP messages from Torii": "最近のSCCPメッセージ",
+  "Recent VPN receipts": "最近のVPN利用記録",
+  "Recurring payments": "定期的な支払い",
+  "Referendum ID": "市民投票ID",
+  "Referendum end height": "投票終了のブロック高",
+  "Referendum start height": "投票開始のブロック高",
+  Reject: "拒否",
+  Rejected: "拒否",
+  "Rejection reason": "拒否の理由",
+  Repository: "リポジトリ",
+  Resume: "再開",
+  Retired: "終了済み",
+  "Review expires": "確認の有効期限",
+  "SCCP Bridge": "SCCPブリッジ",
+  "Scheduled start": "開始予定",
+  "Stop scan": "読み取りを停止",
+  "Storage class": "ストレージの種類",
+  "Subscribe to plan": "プランに登録",
+  Suspended: "停止中",
+  "This account has no subscriptions on the active network.":
+    "このネットワークには、このアカウントのサブスクリプションはありません。",
+  "This meeting has already ended.": "このミーティングはすでに終了しています。",
+  "This request will not be signed or answered unless you approve it here.":
+    "ここで承認しない限り、署名も返答も行われません。",
+  Title: "タイトル",
+  "Traffic in": "受信量",
+  "Traffic out": "送信量",
+  "Unable to start Kaigi media: {message}":
+    "カメラとマイクを開始できませんでした：{message}",
+  "Untitled meeting": "無題のミーティング",
+  "Meeting code": "ミーティングコード",
+  "Meeting title": "ミーティングの名前",
+  "Stake XOR": "XORをステーキング",
+  Waiting: "待機中",
+  "Validator fee payouts": "バリデーターへの手数料の支払い",
+  "Validator fee rules": "バリデーターの手数料規則",
+  "Approve connection": "接続を承認",
+  "Upload QR image": "QRコードの画像を選択",
+  "{action} finalized in block {height}.":
+    "{action}はブロック{height}で確定しました。",
+  "0 is even, 1 is extremely concentrated.":
+    "0は均等、1は極端に集中した状態です。",
+  "Account registration finalized in block {block}: {hash}":
+    "ブロック{block}でアカウント登録が確定しました：{hash}",
+  "Allow Camera and Microphone for this app in System Settings, then retry.":
+    "システム設定でこのアプリにカメラとマイクの使用を許可してから、もう一度お試しください。",
+  "Answer packet is missing session data.":
+    "応答データに接続情報がありません。",
+  "Automatic join failed: {message}": "自動参加に失敗しました：{message}",
+  Bindings: "紐付くサービス",
+  "Bond finalized in block {block}: {hash}":
+    "ブロック{block}でステーキングが確定しました：{hash}",
+  "Camera or microphone permission was denied. Allow Camera and Microphone for this app in System Settings, then retry.":
+    "カメラまたはマイクの使用が許可されていません。システム設定でこのアプリに許可してから、もう一度お試しください。",
+  "Charged on-chain": "台帳上で差し引き",
+  "Choose the screen or window that contains the QR code.":
+    "QRコードが表示されている画面またはウィンドウを選んでください。",
+  "Commit time": "ブロックの確定時間",
+  "Complete the canonical service, asset definition, and positive base fee fields.":
+    "サービス名、資産定義、0より大きい基本料金を入力してください。",
+  "Connected to {name}.": "{name}に接続しました。",
+  "Create a real subscription NFT for an existing on-chain plan.":
+    "公開中のプランに登録します。登録はNFTとして記録されます。",
+  "Current block height minus finalized height.":
+    "最新のブロック高と確定済みブロック高の差です。",
+  "Enter a plan ID.": "プランIDを入力してください。",
+  "Failed to connect VPN.": "VPNに接続できませんでした。",
+  "Failed to load local VPN controller state.":
+    "この端末のVPNの状態を読み込めませんでした。",
+  "Failed to load VPN network state.":
+    "VPNネットワークの状態を読み込めませんでした。",
+  "Failed to repair VPN.": "VPNを修復できませんでした。",
+  "Failed to save the authority account.":
+    "権限アカウントを保存できませんでした。",
+  "Finalized transaction is still indexing: {hash}":
+    "取引は確定しましたが、まだ索引に反映されていません：{hash}",
+  "First charge time": "初回の支払い日時",
+  "First charge time is invalid.": "初回の支払い日時が正しくありません。",
+  "Kaigi media is unavailable in this environment.":
+    "この環境では、Kaigiの音声と映像を利用できません。",
+  "Kaigi packet copied to clipboard.": "Kaigiの接続データをコピーしました。",
+  "Kaigi packet is invalid.": "Kaigiの接続データが正しくありません。",
+  "Kaigi packet pasted from clipboard.": "Kaigiの接続データを貼り付けました。",
+  "Lease mutation failed": "リースを変更できませんでした",
+  "Lease pending.": "リースを処理しています。",
+  "Local tunnel active; remote session missing":
+    "この端末のトンネルは有効ですが、接続先のセッションがありません",
+  "Meeting creation finalized in block {block}: {hash}":
+    "ブロック{block}でミーティングの作成が確定しました：{hash}",
+  "Meeting end finalized in block {block}: {hash}":
+    "ブロック{block}でミーティングの終了が確定しました：{hash}",
+  "Meeting join finalized in block {block}: {hash}":
+    "ブロック{block}でミーティングへの参加が確定しました：{hash}",
+  "Meeting ended.": "ミーティングは終了しました。",
+  "Meeting invite copied to clipboard.": "招待リンクをコピーしました。",
+  "No excluded routes configured.": "除外する経路は設定されていません。",
+  "No tunnel addresses configured.": "トンネルのアドレスは設定されていません。",
+  "Observed transaction commit latency.": "取引が確定するまでの実測時間です。",
+  "Offer packet is missing session data.": "発信データに接続情報がありません。",
+  "Owned subscription NFTs for the active wallet.":
+    "このウォレットのサブスクリプションです。",
+  "Participant answer detected and applied automatically.":
+    "参加者の応答を受け取り、接続しました。",
+  "Paste a Kaigi packet first.": "先にKaigiの接続データを貼り付けてください。",
+  "Pay with a QR or account": "QRコードまたはアカウントIDで送る",
+  "Querying explorer and status surfaces.":
+    "エクスプローラーとネットワークの状態を確認しています。",
+  "Reading the exact lease from Torii...":
+    "Toriiからリースの内容を読み込んでいます…",
+  "Remote session active; local tunnel is down":
+    "接続先のセッションは有効ですが、この端末のトンネルは停止しています",
+  "Requires authority credentials to create the account on-chain.":
+    "台帳にアカウントを作成するには、権限を持つアカウントの認証情報が必要です。",
+  "Save a wallet before using Kaigi.":
+    "Kaigiを使う前に、ウォレットを保存してください。",
+  "Scan a visible IrohaConnect QR from another app window, or upload a saved QR image.":
+    "ほかのウィンドウに表示されたIrohaConnectのQRコードを読み取るか、保存した画像を選んでください。",
+  "Screen capture is not supported in this environment.":
+    "この環境では、画面を取り込めません。",
+  "Select a current network profile with an exact NetworkId before reading or joining a lease.":
+    "リースの確認や参加の前に、NetworkIdを確認済みのネットワークを選んでください。",
+  "Selected camera or microphone is unavailable. Choose another device.":
+    "選択したカメラまたはマイクを利用できません。別の機器を選んでください。",
+  "Share held by the single largest account.":
+    "最も多く保有する1アカウントの割合です。",
+  "Signal packet kind must be {kind}.":
+    "接続データの種類は{kind}である必要があります。",
+  "Stable chainId, exact NetworkId, network prefix, and wallet are required.":
+    "チェーンID、NetworkId、アドレスの接頭番号、ウォレットが必要です。",
+  "The active network is publishing live explorer, supply, and consensus data for the XOR lane.":
+    "このネットワークは、XORの供給量と合意形成の最新データを公開しています。",
+  "The domain label defaults to {domain}. It is a neutral SDK label for local derivation, not an on-chain dataspace alias.":
+    "ドメイン名の初期値は{domain}です。この端末でアカウントを作るための名前で、台帳上の名前ではありません。",
+  "The installed @iroha/iroha-js release has no typed HF lease leave/renew provenance and instruction codecs.":
+    "現在のIroha SDKは、リースの退会と更新にまだ対応していません。",
+  "The local VPN controller is ready. Set up a network and wallet to connect.":
+    "この端末のVPNは準備できています。接続するには、ネットワークとウォレットを設定してください。",
+  "The model source exists, but this exact storage class and term has no pool.":
+    "モデルはありますが、この種類と期間の共同リースはありません。",
+  "This endpoint does not advertise {operation}.":
+    "この接続先は{operation}に対応していません。",
+  "This endpoint does not advertise the required subscription write operations.":
+    "この接続先は、サブスクリプションの操作に対応していません。",
+  "This endpoint does not advertise the required VPN session operations.":
+    "この接続先は、VPNのセッション操作に対応していません。",
+  "This exact pool has no membership for the active wallet.":
+    "このウォレットは、この共同リースに参加していません。",
+  "This meeting is not active.": "このミーティングは開催中ではありません。",
+  "This Torii endpoint has no subscription plans to subscribe to.":
+    "この接続先には、登録できるプランがありません。",
+  "This wallet is local-only. Subscription records appear after the account exists on-chain.":
+    "このウォレットはまだこの端末にしかありません。台帳にアカウントができると、サブスクリプションが表示されます。",
+  Traffic: "通信量",
+  "Unable to create a manual Kaigi offer.":
+    "Kaigiの発信データを作成できませんでした。",
+  "Unable to load network stats.": "ネットワークの統計を読み込めませんでした。",
+  "Unable to read QR from screen.": "画面からQRコードを読み取れませんでした。",
+  "Unbond finalized in block {block}: {hash}":
+    "ブロック{block}でステーキング解除が確定しました：{hash}",
+  "Use this QR when another wallet or explorer needs this account.":
+    "ほかのウォレットやエクスプローラーにこのアカウントを伝えるときに使います。",
+  "Validator posture": "バリデーターの状況",
+  "Waiting for signal": "接続を待っています",
+  "Wallet identity": "ウォレットのアカウント",
+  "Wallet is not a member": "このウォレットは参加していません",
+  "Wallet membership": "ウォレットの参加状況",
 };

@@ -18,6 +18,8 @@ const cancelAssetTransferMock = vi.fn();
 const getPendingAssetTransferMock = vi.fn();
 const qrStartMock = vi.fn();
 const qrStopMock = vi.fn();
+const decodePaymentRequestMock = vi.fn();
+let scanned: (payload: string) => void = () => undefined;
 
 vi.mock("@/services/iroha", async () => ({
   ...(await import("./helpers/accountAddressBridge")).accountAddressBridge,
@@ -27,21 +29,26 @@ vi.mock("@/services/iroha", async () => ({
   prepareAssetTransfer: (input: unknown) => prepareAssetTransferMock(input),
   confirmAssetTransfer: (input: unknown) => confirmAssetTransferMock(input),
   cancelAssetTransfer: (input: unknown) => cancelAssetTransferMock(input),
+  decodePaymentRequest: (...input: unknown[]) =>
+    decodePaymentRequestMock(...input),
 }));
 
 vi.mock("@/composables/useQrScanner", async () => {
   const { ref } = await vi.importActual<typeof import("vue")>("vue");
   return {
-    useQrScanner: () => ({
-      scanning: ref(false),
-      message: ref(""),
-      videoRef: ref(null),
-      fileInputRef: ref(null),
-      start: qrStartMock,
-      stop: qrStopMock,
-      openFilePicker: vi.fn(),
-      decodeFile: vi.fn(),
-    }),
+    useQrScanner: (onScan: (payload: string) => void) => {
+      scanned = onScan;
+      return {
+        scanning: ref(false),
+        message: ref(""),
+        videoRef: ref(null),
+        fileInputRef: ref(null),
+        start: qrStartMock,
+        stop: qrStopMock,
+        openFilePicker: vi.fn(),
+        decodeFile: vi.fn(),
+      };
+    },
   };
 });
 
@@ -153,6 +160,7 @@ describe("SendView", () => {
     cancelAssetTransferMock.mockReset();
     getPendingAssetTransferMock.mockReset().mockResolvedValue(null);
     qrStartMock.mockReset();
+    decodePaymentRequestMock.mockReset();
     qrStopMock.mockReset();
     fetchAccountAssetsMock.mockResolvedValue({
       items: [
@@ -757,5 +765,49 @@ describe("SendView", () => {
     await destinationInput(wrapper).setValue("bob");
     await amountInput(wrapper).setValue("1");
     expect(reviewButton(wrapper).attributes("disabled")).toBeUndefined();
+  });
+
+  it("fills the form from a scanned payment request, for this network", async () => {
+    decodePaymentRequestMock.mockReturnValue({
+      accountId: bob.accountId,
+      assetDefinitionId: ASSET_DEFINITION_ID,
+      amount: "1.5",
+      note: "Tea",
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    scanned(" 0123456789 ");
+    await flushPromises();
+    expect(decodePaymentRequestMock).toHaveBeenCalledWith("0123456789", {
+      networkId: NETWORK_ID,
+      networkPrefix: NETWORK_PREFIX,
+    });
+    expect(destinationInput(wrapper).element.value).toBe(bob.accountId);
+    expect(amountInput(wrapper).element.value).toBe("1.5");
+    expect(
+      wrapper.get<HTMLInputElement>('input[maxlength="256"]').element.value,
+    ).toBe("Tea");
+    expect(prepareAssetTransferMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unreadable payment code and leaves the form alone", async () => {
+    decodePaymentRequestMock.mockImplementation(() => {
+      throw new TypeError("payment QR belongs to a different network");
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await destinationInput(wrapper).setValue("bob");
+    scanned("0123456789");
+    await flushPromises();
+    expect(destinationInput(wrapper).element.value).toBe("bob");
+    expect(wrapper.get('[data-testid="send-code-error"]').text()).toBe(
+      "This payment code is damaged or made for another network.",
+    );
+    scanned(bob.accountId);
+    await flushPromises();
+    expect(destinationInput(wrapper).element.value).toBe(bob.accountId);
+    expect(wrapper.find('[data-testid="send-code-error"]').exists()).toBe(
+      false,
+    );
   });
 });
