@@ -1,3 +1,4 @@
+import { isAccountNotOnLedger } from "./ledgerAccount";
 import { formatOpaqueAssetLiteralsInText } from "./assetId";
 
 const READABLE_ERROR_ANCHOR =
@@ -164,6 +165,8 @@ export const sanitizeErrorMessage = (value: unknown) => {
 };
 
 export const toUserFacingErrorMessage = (error: unknown, fallback = "") => {
+  if (isAccountNotOnLedger(error))
+    return "Your account is not on this network yet";
   const message =
     error instanceof Error ? error.message : String(error ?? "").trim();
   return sanitizeErrorMessage(message) || fallback;

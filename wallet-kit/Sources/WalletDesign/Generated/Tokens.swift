@@ -63,7 +63,7 @@ public enum WalletMotion {
 }
 
 public enum WalletType {
-  public static let display = TypeStyle(size: 52, weight: 800, tracking: -0.045)
+  public static let display = TypeStyle(size: 52, weight: 800, tracking: -0.03)
   public static let title = TypeStyle(size: 30, weight: 700, tracking: -0.04)
   public static let heading = TypeStyle(size: 19, weight: 700, tracking: -0.02)
   public static let body = TypeStyle(size: 15, weight: 400, tracking: 0)

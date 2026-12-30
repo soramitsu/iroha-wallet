@@ -1,6 +1,7 @@
 import { NetworkId, ListQuery, decodePage } from "@iroha/iroha-js";
 import { normalizeEndpointUrl } from "../src/utils/endpoint";
 import { normalizeCanonicalAccountIdLiteral } from "./accountAddress";
+import { isAccountNotRegisteredResponse } from "./ledgerAccount";
 import { nodeFetch, ResponseByteLimitError } from "./nodeFetch";
 import { buildSignedToriiRequest } from "./signedToriiRequest";
 import {
@@ -223,6 +224,8 @@ export const readAccountActivity = async (
     redirect: "error",
   });
   if (!response.ok) {
+    if (await isAccountNotRegisteredResponse(response))
+      return { items: [], nextCursor: null };
     await response.body?.cancel().catch(() => undefined);
     throw new Error(`Unable to load activity (HTTP ${response.status}).`);
   }

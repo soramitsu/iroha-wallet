@@ -279,7 +279,7 @@ describe("signed Parliament and court reads", () => {
   it.each([
     [403, "query_validation_failed"],
     [404, "route_not_found"],
-    [401, "canonical_account_not_registered"],
+    [500, "canonical_account_not_registered"],
   ])("HTTP %i %s stays a failure", async (status, code) => {
     const { reads } = await readsAnswered(status, { code, message: "No." });
     for (const read of [

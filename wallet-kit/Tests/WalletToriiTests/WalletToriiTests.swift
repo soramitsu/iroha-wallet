@@ -116,6 +116,7 @@ struct WalletReadTests {
 
   @Test func readsRefusalsByStatusAndCodeOnly() async {
     let cases: [(HTTPReply, WalletError)] = [
+      (refusal(401, "canonical_account_not_registered"), .accountNotOnLedger),
       (refusal(403, "canonical_account_not_registered"), .accountNotOnLedger),
       (refusal(403, "query_validation_failed"),
        .server(status: 403, code: "query_validation_failed")),

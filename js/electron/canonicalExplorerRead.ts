@@ -1,6 +1,8 @@
 import { NetworkId } from "@iroha/iroha-js";
 import { normalizeEndpointUrl } from "../src/utils/endpoint";
+import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
 import { normalizeCanonicalAccountIdLiteral } from "./accountAddress";
+import { isAccountNotRegisteredResponse } from "./ledgerAccount";
 import { nodeFetch } from "./nodeFetch";
 import { buildSignedToriiRequest } from "./signedToriiRequest";
 
@@ -81,7 +83,9 @@ export const fetchCanonicalExplorerJson = async (input: {
       signal: input.signal,
     },
   );
+  const isNewAccount = await isAccountNotRegisteredResponse(response);
   const text = await readBoundedResponseText(response, input.label);
+  if (isNewAccount) throw accountNotOnLedgerError();
   if (!response.ok) {
     const detail = text.trim().slice(0, 320);
     throw new Error(

@@ -45,7 +45,9 @@ public enum WalletError: Error, Equatable, Sendable {
   /// What a refused request means, by status and code only, never by its text.
   public static func refusal(status: Int, code: String?) -> WalletError {
     switch (status, code) {
-    case (403, "canonical_account_not_registered"): .accountNotOnLedger
+    // Account and explorer reads answer 401, governance and court reads 403.
+    case (401, "canonical_account_not_registered"), (403, "canonical_account_not_registered"):
+      .accountNotOnLedger
     case (403, "court_permission_required"): .permissionRequired
     case (404, _), (501, _): .notOffered
     default: .server(status: status, code: code)

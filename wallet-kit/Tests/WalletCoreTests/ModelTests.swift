@@ -479,7 +479,11 @@ struct FormTests {
   }
 
   @Test func readsRefusalsByStatusAndCodeOnly() {
-    #expect(WalletError.refusal(status: 403, code: "canonical_account_not_registered") == .accountNotOnLedger)
+    let unknown = "canonical_account_not_registered"
+    #expect(WalletError.refusal(status: 401, code: unknown) == .accountNotOnLedger)
+    #expect(WalletError.refusal(status: 403, code: unknown) == .accountNotOnLedger)
+    let refused = "canonical_authentication_invalid"
+    #expect(WalletError.refusal(status: 401, code: refused) == .server(status: 401, code: refused))
     let other = "query_validation_failed"
     #expect(WalletError.refusal(status: 403, code: other) == .server(status: 403, code: other))
     #expect(WalletError.refusal(status: 403, code: "court_permission_required") == .permissionRequired)

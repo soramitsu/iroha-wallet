@@ -105,10 +105,12 @@ active development.
   transaction, and go through `CivicActionReviewBoundary`.
   A ballot has one choice for good: casting another side is slashed by the
   ledger, so the UI offers only "strengthen" once a ballot exists.
-- A civic or court read refused with 403 `canonical_account_not_registered`
-  comes from an account the ledger does not hold yet: both pages show it the way
-  to its first funds. `electron/ledgerAccount.ts` alone recognizes it, by status
-  and code; never match on message text or on `query_validation_failed`.
+- A signed read refused with `canonical_account_not_registered` comes from an
+  account the ledger does not hold yet. Account and explorer reads answer 401 with
+  that code, civic and court reads 403. Such an account has no holdings and no
+  history, so those reads are empty; the other pages show it the way to its first
+  funds. `electron/ledgerAccount.ts` alone recognizes it, by status and code; never
+  match on message text or on `query_validation_failed`.
 - Binding jury ballots are shown but not offered: Iroha keeps them off behind the
   owner's ballot qualification gate. Do not work around it.
 - Courts (`/courts`): marketplace escrows, their disputes and the on-chain

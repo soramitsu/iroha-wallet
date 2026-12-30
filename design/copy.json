@@ -85,9 +85,6 @@
   "Exits": {
     "ja-JP": "出口"
   },
-  "FMA Committee": {
-    "ja-JP": "FMA委員会"
-  },
   "Fingerprint": {
     "ja-JP": "フィンガープリント"
   },
@@ -111,9 +108,6 @@
   },
   "Leaving and renewing are not available in this app yet.": {
     "ja-JP": "このアプリでは、脱退と更新はまだできません。"
-  },
-  "MPC Committee": {
-    "ja-JP": "MPC委員会"
   },
   "Main network. Everything here is real.": {
     "ja-JP": "メインネットワークです。資産はすべて本物です。"
@@ -315,6 +309,9 @@
   },
   "The secure storage of this device could not be used. Unlock the device and try again.": {
     "ja-JP": "この端末の安全な保管領域を使用できませんでした。端末のロックを解除して、もう一度お試しください。"
+  },
+  "This network has a new identity. Sending is paused until you accept it in Settings.": {
+    "ja-JP": "このネットワークのIDが変わりました。設定で受け入れるまで、送金を一時停止しています。"
   },
   "The server belongs to a different network. Sending is paused.": {
     "ja-JP": "サーバーは別のネットワークのものです。送金を一時停止しています。"
@@ -1140,5 +1137,11 @@
   },
   "You will get a recovery phrase to write on paper or keep in an encrypted file. It is the only way back into this wallet.": {
     "ja-JP": "リカバリーフレーズが表示されます。紙に書き留めるか、暗号化したファイルに保存してください。このウォレットを復元する唯一の方法です。"
+  },
+  "Collapsed": {
+    "ja-JP": "折りたたみ"
+  },
+  "Expanded": {
+    "ja-JP": "展開"
   }
 }

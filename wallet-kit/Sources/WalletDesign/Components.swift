@@ -539,7 +539,7 @@ public struct MoreDetails<Content: View>: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .accessibilityValue(isOpen ? t("Open") : t("Closed"))
+      .accessibilityValue(isOpen ? t("Expanded") : t("Collapsed"))
       if isOpen { content.transition(.opacity) }
     }
   }

@@ -92,6 +92,11 @@ import {
   normalizeExplorerAssetDefinitionSnapshotPayload,
 } from "./networkStats";
 import { buildAssetHoldingIdLiteral } from "../src/utils/assetId";
+import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
+import {
+  emptyUntilRegistered,
+  isAccountNotRegisteredResponse,
+} from "./ledgerAccount";
 import {
   buildSoraCloudHfLeaseStatusQuery,
   normalizeSoraCloudHfLeaseSelector,
@@ -438,16 +443,18 @@ class ApiRequestError extends Error {
 }
 
 const createApiRequestError = async (
-  response: Pick<Response, "status" | "statusText" | "headers" | "text">,
+  response: Response,
   label: string,
-) =>
-  new ApiRequestError({
-    label,
-    status: response.status,
-    statusText: response.statusText,
-    detail: await readApiErrorDetail(response),
-    retryAfterMs: parseRetryAfterMs(response.headers.get("retry-after")),
-  });
+): Promise<Error> =>
+  (await isAccountNotRegisteredResponse(response))
+    ? accountNotOnLedgerError()
+    : new ApiRequestError({
+        label,
+        status: response.status,
+        statusText: response.statusText,
+        detail: await readApiErrorDetail(response),
+        retryAfterMs: parseRetryAfterMs(response.headers.get("retry-after")),
+      });
 
 const TORII_UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
 
@@ -3513,16 +3520,18 @@ const fetchAccountAssetsList = async (
         ? undefined
         : normalizeCanonicalAssetDefinitionId(input.assetDefinitionId);
     const limit = input.limit ?? 50;
-    const page = await client.accountAssets(accountId).list(
-      {
-        limit,
-        cursor: input.cursor,
-        includeTotal: true,
-        ...(assetFilter
-          ? { filter: { op: "eq", args: ["asset", assetFilter] } }
-          : {}),
-      },
-      { canonicalAuth },
+    const page = await emptyUntilRegistered(() =>
+      client.accountAssets(accountId).list(
+        {
+          limit,
+          cursor: input.cursor,
+          includeTotal: true,
+          ...(assetFilter
+            ? { filter: { op: "eq", args: ["asset", assetFilter] } }
+            : {}),
+        },
+        { canonicalAuth },
+      ),
     );
     validateAccountAssetsPage(page, accountId, assetFilter, limit);
     return page;
@@ -3537,9 +3546,11 @@ const fetchAccountTransactionList = async (
   const { accountId, client, canonicalAuth } =
     await resolveAuthenticatedAccountRead(input);
   try {
-    return await client
-      .accountTransactions(accountId)
-      .list({ limit: input.limit, cursor: input.cursor }, { canonicalAuth });
+    return await emptyUntilRegistered(() =>
+      client
+        .accountTransactions(accountId)
+        .list({ limit: input.limit, cursor: input.cursor }, { canonicalAuth }),
+    );
   } finally {
     canonicalAuth.privateKey.fill(0);
   }

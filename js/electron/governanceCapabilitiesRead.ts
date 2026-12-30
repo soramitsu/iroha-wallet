@@ -1,7 +1,7 @@
 import { NetworkId } from "@iroha/iroha-js";
 import { normalizeEndpointUrl } from "../src/utils/endpoint";
 import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
-import { isAccountNotRegistered } from "./ledgerAccount";
+import { isAccountNotRegisteredResponse } from "./ledgerAccount";
 import { normalizeCanonicalAccountIdLiteral } from "./accountAddress";
 import {
   parseGovernanceCapabilitiesV1,
@@ -62,17 +62,8 @@ export const fetchSignedGovernanceCapabilities = async (input: {
     { method: "GET", headers, redirect: "error" },
   );
   if (!response.ok) {
-    if (response.status === 403) {
-      const refusal = await response
-        .clone()
-        .json()
-        .catch(() => null);
-      if (
-        isAccountNotRegistered({ status: response.status, code: refusal?.code })
-      ) {
-        throw accountNotOnLedgerError();
-      }
-    }
+    if (await isAccountNotRegisteredResponse(response))
+      throw accountNotOnLedgerError();
     throw await input.createRequestError(response);
   }
   const capabilities = parseGovernanceCapabilitiesV1(await response.json());

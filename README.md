@@ -60,6 +60,17 @@ Write the project in `macos/` or `ios/`, open it, and run the scheme you want:
 cd ios && WITH_SDK=true xcodegen && open IrohaWallet.xcodeproj
 ```
 
+These local builds have limits that only a publisher can lift:
+
+- The bridge built here runs in the iOS simulator. An iPhone needs all Apple
+  slices from `iroha/scripts/build_norito_local_integration.py`, which asks for the
+  signer authority and public key of whoever publishes the app, and
+  `scripts/build-wallet-codec.sh ios`.
+- The Mac app is signed for this Mac only, so the Keychain refuses it and it cannot
+  keep a wallet. Choose your team for the `IrohaWallet` target to lift that.
+- No store release has been prepared: privacy manifests, the export compliance
+  answer and release signing are open.
+
 Android needs JDK 21 and the Android SDK:
 
 ```bash
