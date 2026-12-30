@@ -380,6 +380,20 @@ const writeFeatureTable = () => {
   );
 };
 
+/** The phrases are public BIP39 test phrases. Nobody should hold funds on them. */
+const accountVectors = () => {
+  const content = readFileSync(join(design, "account-vectors.json"), "utf8");
+  for (const path of [
+    "js/tests/fixtures/account-vectors.json",
+    "wallet-kit/Tests/WalletCoreTests/Resources/account-vectors.json",
+    "wallet-kit/SDK/Tests/WalletSDKTests/Resources/account-vectors.json",
+    "android/app/src/test/resources/account-vectors.json",
+    "android/app/src/androidTestSdk/assets/account-vectors.json",
+  ]) {
+    write(path, content);
+  }
+};
+
 const vectors = () => {
   const ids = readJson("kamon-ids.json");
   const content = `${JSON.stringify(ids.map((id) => ({ id, ...kamonFor(id) })), null, 2)}\n`;
@@ -397,6 +411,7 @@ writeJs();
 writeSwift();
 writeKotlin();
 vectors();
+accountVectors();
 writeFeatureTable();
 await writeCopy();
 if (stale.length > 0) {
