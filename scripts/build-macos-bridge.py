@@ -39,6 +39,8 @@ def main() -> int:
     temporary = run / "temporary"
     temporary.mkdir(mode=0o700)
     environment = os.environ.copy()
+    # The guarded build takes its job count as an option and refuses this variable.
+    jobs = environment.pop("CARGO_BUILD_JOBS", "3")
     config = local.selected_tools(environment)
     config_path = run / "native-tools.json"
     unit.save(config_path, config)
@@ -59,7 +61,7 @@ def main() -> int:
         python, "-E", "-s", "-B", str(ROOT / "scripts/build_native_sdk_host_guarded.py"),
         "--root", str(ROOT), "--output", str(capture),
         "--target-dir", str(ROOT / "target/native-sdk-host-local"),
-        "--jobs", os.environ.get("CARGO_BUILD_JOBS", "3"),
+        "--jobs", jobs,
     ])
     producer = [python, "-I", "-S", "-B", str(ROOT / "scripts/norito_bridge_local_unit.py")]
     step("native-package", [

@@ -1,0 +1,55 @@
+[package]
+name = "iroha_wallet_codec"
+description = "The desktop wallet's instruction codec, for the Swift and Android apps"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "iroha_wallet_codec"
+# A dynamic library, because a second static Rust library in one app would
+# define the same runtime symbols as the SDK's own bridge.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+iroha_data_model = { path = "../iroha/crates/iroha_data_model", default-features = false, features = [
+  "application-model",
+  "transparent_api",
+  "gost",
+  "sm",
+  "bls",
+] }
+iroha_js_codec = { path = "../iroha/crates/iroha_js_codec" }
+iroha_primitives = { path = "../iroha/crates/iroha_primitives" }
+iroha_torii_shared = { path = "../iroha/crates/iroha_torii_shared" }
+ivm_abi = { path = "../iroha/crates/ivm_abi" }
+norito = { path = "../iroha/crates/norito", default-features = false, features = [
+  "base-codec",
+] }
+iroha_crypto = { path = "../iroha/crates/iroha_crypto", default-features = false }
+hex = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22.4", default-features = false }
+
+# This folder is its own workspace, so the pinned Iroha checkout stays unchanged.
+[workspace]
+
+[profile.dev]
+debug = 0
+strip = "none"
+
+[profile.dev.package."*"]
+codegen-units = 256
+
+[profile.dev.package.iroha_data_model]
+codegen-units = 8
+
+# The same source overrides as ../iroha/Cargo.toml, for the crates used here.
+[patch.crates-io]
+bytes = { path = "../iroha/vendor/bytes" }
+num-bigint = { path = "../iroha/vendor/num-bigint-0.5.1" }
+ark-ff = { path = "../iroha/vendor/ark-ff-0.5.0" }
+ark-bls12-381 = { path = "../iroha/vendor/ark-bls12-381-0.5.0" }
+halo2curves = { path = "../iroha/vendor/halo2curves-0.10.0" }

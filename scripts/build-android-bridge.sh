@@ -16,7 +16,7 @@ export CARGO_TARGET_DIR="$PWD/target/iroha-wallet-android"
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NORITO_SKIP_BINDINGS_SYNC=1
 export IROHA_GIT_COMMIT_HASH="$(git rev-parse HEAD)"
 export VERGEN_GIT_SHA="$IROHA_GIT_COMMIT_HASH" CONNECT_NORITO_SOURCE_REVISION="$IROHA_GIT_COMMIT_HASH"
-nice -n 15 cargo ndk --target arm64-v8a --platform 26 build \
+cargo ndk --target arm64-v8a --platform 26 build \
     --locked --offline --jobs "$CARGO_BUILD_JOBS" -p connect_norito_bridge --lib \
     --no-default-features --features privacy-production-enabled
 library="$CARGO_TARGET_DIR/aarch64-linux-android/debug/libconnect_norito_bridge.so"

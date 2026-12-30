@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/bridge-environment.sh
-nice -n 15 iroha/scripts/build_norito_simulator.sh
+iroha/scripts/build_norito_simulator.sh
