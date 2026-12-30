@@ -1,0 +1,633 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing protected release tag, for example v2.0.1"
+        required: true
+      iroha_ref:
+        description: "Exact reviewed hyperledger-iroha/iroha commit SHA"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+  IROHA_REF: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.iroha_ref || vars.IROHA_REF }}
+  APP_REF: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref }}
+  IROHA_GIT_COMMIT_HASH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.iroha_ref || vars.IROHA_REF }}
+  IROHA_JS_NATIVE_BUILD_PROFILE: release
+  IROHA_JS_NATIVE_SOURCE_GIT_REVISION: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.iroha_ref || vars.IROHA_REF }}
+  SORANET_VPN_HELPER_BUNDLE_ID: ${{ vars.SORANET_VPN_HELPER_BUNDLE_ID }}
+  SORANET_VPN_PACKET_TUNNEL_BUNDLE_ID: ${{ vars.SORANET_VPN_PACKET_TUNNEL_BUNDLE_ID }}
+  SORANET_VPN_APP_GROUP_ID: ${{ vars.SORANET_VPN_APP_GROUP_ID }}
+  SORANET_VPN_MANAGER_DESCRIPTION: ${{ vars.SORANET_VPN_MANAGER_DESCRIPTION }}
+  HAS_MAC_SIGNING: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 != '' && secrets.MAC_CERTIFICATE_PASSWORD != '' && secrets.APPLE_DEVELOPMENT_TEAM != '' && secrets.APPLE_API_KEY_P8_BASE64 != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER != '' }}
+  HAS_WIN_SIGNING: ${{ secrets.WIN_CSC_LINK != '' && secrets.WIN_CSC_KEY_PASSWORD != '' }}
+  HAS_TAIRA_API_CREDENTIALS: ${{ secrets.TAIRA_E2E_ACCOUNT_ID != '' && secrets.TAIRA_E2E_PRIVATE_KEY_HEX != '' }}
+
+jobs:
+  preflight:
+    name: Verify immutable source identities
+    runs-on: ubuntu-24.04
+    outputs:
+      wallet_sha: ${{ steps.source.outputs.wallet_sha }}
+      tag_object_sha: ${{ steps.source.outputs.tag_object_sha }}
+      iroha_sha: ${{ steps.source.outputs.iroha_sha }}
+      iroha_parents: ${{ steps.source.outputs.iroha_parents }}
+      iroha_tree: ${{ steps.source.outputs.iroha_tree }}
+      iroha_js_tree: ${{ steps.source.outputs.iroha_js_tree }}
+      iroha_cargo_lock_sha256: ${{ steps.source.outputs.iroha_cargo_lock_sha256 }}
+      iroha_cargo_lock_size: ${{ steps.source.outputs.iroha_cargo_lock_size }}
+      iroha_signature_verified: ${{ steps.source.outputs.iroha_signature_verified }}
+      iroha_signature_reason: ${{ steps.source.outputs.iroha_signature_reason }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate release inputs
+        shell: bash
+        run: |
+          expected_ref="refs/tags/$RELEASE_TAG"
+          expected_workflow_ref="$GITHUB_REPOSITORY/.github/workflows/release.yml@$expected_ref"
+          test "$GITHUB_REF" = "$expected_ref"
+          test "$GITHUB_WORKFLOW_REF" = "$expected_workflow_ref"
+          if [[ "$GITHUB_REF_PROTECTED" != "true" ]]; then
+            echo "::error::Release tag $RELEASE_TAG must be protected."
+            exit 1
+          fi
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Unsupported release tag: $RELEASE_TAG"
+            exit 1
+          fi
+          if [[ ! "$IROHA_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::IROHA_REF must be one exact lowercase 40-character commit SHA."
+            exit 1
+          fi
+          if [[ "$HAS_MAC_SIGNING" != "true" ]]; then
+            echo "::error::Production macOS signing and notarization secrets are required."
+            exit 1
+          fi
+          if [[ "$HAS_WIN_SIGNING" != "true" ]]; then
+            echo "::error::Production Windows Authenticode secrets are required."
+            exit 1
+          fi
+          if [[ "$HAS_TAIRA_API_CREDENTIALS" != "true" ]]; then
+            echo "::error::Dedicated TAIRA read-gate credentials are required."
+            exit 1
+          fi
+
+      - name: Checkout wallet tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: iroha-demo-javascript
+          ref: ${{ env.APP_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout exact Iroha source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: hyperledger-iroha/iroha
+          path: iroha
+          ref: ${{ env.IROHA_REF }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify immutable source objects
+        id: source
+        shell: bash
+        run: |
+          wallet_sha="$(git -C iroha-demo-javascript rev-parse HEAD)"
+          iroha_sha="$(git -C iroha rev-parse HEAD)"
+          iroha_parents="$(git -C iroha rev-list --parents -n 1 HEAD | cut -d' ' -f2- | jq -Rc 'split(" ") | map(select(length > 0))')"
+          iroha_tree="$(git -C iroha rev-parse 'HEAD^{tree}')"
+          iroha_js_tree="$(git -C iroha rev-parse HEAD:javascript/iroha_js)"
+          tag_object_sha="$(git -C iroha-demo-javascript rev-parse "refs/tags/$RELEASE_TAG")"
+          tag_target_sha="$(git -C iroha-demo-javascript rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+
+          test "$wallet_sha" = "$GITHUB_SHA"
+          test "$tag_target_sha" = "$wallet_sha"
+          test "$(git -C iroha-demo-javascript cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          test "$iroha_sha" = "$IROHA_REF"
+          test "$(git -C iroha rev-parse --is-shallow-repository)" = false
+          test -z "$(git -C iroha replace -l)"
+          test -z "$(git -C iroha submodule status --recursive)"
+          test -z "$(git -C iroha-demo-javascript status --porcelain=v1)"
+          test -z "$(git -C iroha status --porcelain=v1)"
+          git -C iroha ls-files --error-unmatch Cargo.lock >/dev/null
+          git -C iroha ls-files --error-unmatch javascript/iroha_js/package-lock.json >/dev/null
+
+          version="${RELEASE_TAG#v}"
+          test "$(jq -r .version iroha-demo-javascript/package.json)" = "$version"
+          test "$(jq -r .version iroha-demo-javascript/package-lock.json)" = "$version"
+          test "$(jq -r '.packages[""].version' iroha-demo-javascript/package-lock.json)" = "$version"
+
+          tag_json="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_object_sha")"
+          test "$(jq -r .tag <<<"$tag_json")" = "$RELEASE_TAG"
+          test "$(jq -r .object.sha <<<"$tag_json")" = "$wallet_sha"
+          test "$(jq -r .verification.verified <<<"$tag_json")" = true
+          test "$(jq -r .verification.reason <<<"$tag_json")" = valid
+
+          wallet_json="$(gh api "repos/$GITHUB_REPOSITORY/commits/$wallet_sha")"
+          test "$(jq -r .commit.verification.verified <<<"$wallet_json")" = true
+          test "$(jq -r .commit.verification.reason <<<"$wallet_json")" = valid
+
+          iroha_json="$(gh api "repos/hyperledger-iroha/iroha/commits/$iroha_sha")"
+          test "$(jq -r .sha <<<"$iroha_json")" = "$iroha_sha"
+          test "$(jq -r .commit.tree.sha <<<"$iroha_json")" = "$iroha_tree"
+          test "$(jq -c '[.parents[].sha]' <<<"$iroha_json")" = "$iroha_parents"
+          iroha_signature_verified="$(jq -r .commit.verification.verified <<<"$iroha_json")"
+          iroha_signature_reason="$(jq -r .commit.verification.reason <<<"$iroha_json")"
+          test "$iroha_signature_verified" = true
+          test "$iroha_signature_reason" = valid
+
+          cargo_lock_sha256="$(sha256sum iroha/Cargo.lock | cut -d' ' -f1)"
+          cargo_lock_size="$(wc -c < iroha/Cargo.lock | tr -d ' ')"
+          {
+            echo "wallet_sha=$wallet_sha"
+            echo "tag_object_sha=$tag_object_sha"
+            echo "iroha_sha=$iroha_sha"
+            echo "iroha_parents=$iroha_parents"
+            echo "iroha_tree=$iroha_tree"
+            echo "iroha_js_tree=$iroha_js_tree"
+            echo "iroha_cargo_lock_sha256=$cargo_lock_sha256"
+            echo "iroha_cargo_lock_size=$cargo_lock_size"
+            echo "iroha_signature_verified=$iroha_signature_verified"
+            echo "iroha_signature_reason=$iroha_signature_reason"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify current API
+    needs: preflight
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout wallet
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: iroha-demo-javascript
+          ref: ${{ env.APP_REF }}
+          persist-credentials: false
+
+      - name: Checkout exact Iroha source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: hyperledger-iroha/iroha
+          path: iroha
+          ref: ${{ env.IROHA_REF }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            iroha-demo-javascript/package-lock.json
+            iroha/javascript/iroha_js/package-lock.json
+
+      - name: Prepare hermetic Iroha native build
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup run 1.99.1 cargo fetch --locked --manifest-path iroha/Cargo.toml
+          node iroha-demo-javascript/scripts/configure-iroha-native-release-env.mjs iroha
+
+      - name: Build current Iroha JavaScript SDK
+        working-directory: iroha/javascript/iroha_js
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:dist
+          npm run build:native
+
+      - name: Install wallet dependencies
+        working-directory: iroha-demo-javascript
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Stage and verify current native binding
+        shell: bash
+        working-directory: iroha-demo-javascript
+        run: |
+          node scripts/copy-iroha-native.mjs
+          node scripts/iroha-sdk-current.mjs
+
+      - name: Verify wallet
+        working-directory: iroha-demo-javascript
+        run: npm run verify
+
+      - name: Verify deployed TAIRA API contract
+        working-directory: iroha-demo-javascript
+        env:
+          E2E_ACCOUNT_ID: ${{ secrets.TAIRA_E2E_ACCOUNT_ID }}
+          E2E_PRIVATE_KEY_HEX: ${{ secrets.TAIRA_E2E_PRIVATE_KEY_HEX }}
+        run: npm run verify:live:taira
+
+  build:
+    name: Build ${{ matrix.platform }} ${{ matrix.arch }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: mac
+            arch: x64
+            runner: macos-15-intel
+          - platform: mac
+            arch: arm64
+            runner: macos-15
+          - platform: win
+            arch: x64
+            runner: windows-latest
+          - platform: linux
+            arch: x64
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout wallet
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: iroha-demo-javascript
+          ref: ${{ env.APP_REF }}
+          persist-credentials: false
+
+      - name: Checkout exact Iroha source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: hyperledger-iroha/iroha
+          path: iroha
+          ref: ${{ env.IROHA_REF }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            iroha-demo-javascript/package-lock.json
+            iroha/javascript/iroha_js/package-lock.json
+
+      - name: Prepare hermetic Iroha native build
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup run 1.99.1 cargo fetch --locked --manifest-path iroha/Cargo.toml
+          node iroha-demo-javascript/scripts/configure-iroha-native-release-env.mjs iroha
+
+      - name: Build current Iroha JavaScript SDK
+        shell: bash
+        working-directory: iroha/javascript/iroha_js
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build:dist
+          npm run build:native
+
+      - name: Install wallet dependencies
+        working-directory: iroha-demo-javascript
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Stage and verify current native binding
+        shell: bash
+        working-directory: iroha-demo-javascript
+        run: |
+          node scripts/copy-iroha-native.mjs
+          node scripts/iroha-sdk-current.mjs
+
+      - name: Install platform packaging tools
+        if: matrix.platform == 'mac'
+        run: brew install xcodegen
+
+      - name: Install Linux packaging tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libopenjp2-tools rpm
+
+      - name: Prepare Windows signing certificate
+        if: matrix.platform == 'win' && env.HAS_WIN_SIGNING == 'true'
+        shell: pwsh
+        env:
+          WIN_CSC_LINK_SECRET: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD_SECRET: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP "windows-codesign.pfx"
+          if (Test-Path -LiteralPath $certPath) {
+            throw "Refusing to overwrite an existing release certificate file."
+          }
+          try {
+            $certBytes = [Convert]::FromBase64String($env:WIN_CSC_LINK_SECRET)
+          } catch {
+            throw "WIN_CSC_LINK is not canonical base64 certificate data."
+          }
+          if ([Convert]::ToBase64String($certBytes) -cne $env:WIN_CSC_LINK_SECRET) {
+            throw "WIN_CSC_LINK must use canonical unwrapped base64 encoding."
+          }
+          [IO.File]::WriteAllBytes($certPath, $certBytes)
+          $flags = [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
+          $certificates = [Security.Cryptography.X509Certificates.X509Certificate2Collection]::new()
+          $certificates.Import($certBytes, $env:WIN_CSC_KEY_PASSWORD_SECRET, $flags)
+          $privateCertificates = @($certificates | Where-Object HasPrivateKey)
+          if ($privateCertificates.Count -cne 1) {
+            throw "The Windows release PFX must contain exactly one certificate with a private key."
+          }
+          $certificate = $privateCertificates[0]
+          $now = [DateTime]::UtcNow
+          if ($now -lt $certificate.NotBefore.ToUniversalTime() -or $now -gt $certificate.NotAfter.ToUniversalTime()) {
+            throw "The Windows release certificate is not currently valid."
+          }
+          $codeSigningOid = "1.3.6.1.5.5.7.3.3"
+          $hasCodeSigningEku = $false
+          foreach ($extension in $certificate.Extensions) {
+            if ($extension -is [Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]) {
+              foreach ($usage in $extension.EnhancedKeyUsages) {
+                if ($usage.Value -ceq $codeSigningOid) {
+                  $hasCodeSigningEku = $true
+                }
+              }
+            }
+          }
+          if (-not $hasCodeSigningEku) {
+            throw "The Windows release certificate is not authorized for code signing."
+          }
+          $thumbprint = $certificate.Thumbprint.ToUpperInvariant()
+          if ($thumbprint -cnotmatch '^[0-9A-F]{40}$') {
+            throw "The Windows release certificate has an invalid SHA-1 thumbprint."
+          }
+          "WIN_CSC_LINK=$certPath" >> $env:GITHUB_ENV
+          "WIN_CSC_KEY_PASSWORD=$env:WIN_CSC_KEY_PASSWORD_SECRET" >> $env:GITHUB_ENV
+          "WIN_EXPECTED_CERT_THUMBPRINT=$thumbprint" >> $env:GITHUB_ENV
+
+      - name: Prepare macOS signing and notarization
+        if: matrix.platform == 'mac'
+        shell: bash
+        env:
+          MAC_CERTIFICATE_P12_BASE64: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_SIGN_IDENTITY_SECRET: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_XCODE_SIGN_IDENTITY_SECRET: ${{ secrets.APPLE_XCODE_SIGN_IDENTITY }}
+        run: |
+          cert_path="$RUNNER_TEMP/mac-codesign.p12"
+          api_key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          keychain_path="$RUNNER_TEMP/release-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          printf '%s' "$MAC_CERTIFICATE_P12_BASE64" | base64 -D > "$cert_path"
+          printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 -D > "$api_key_path"
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security list-keychains -d user -s "$keychain_path"
+          security default-keychain -s "$keychain_path"
+          security import "$cert_path" -k "$keychain_path" -P "$MAC_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/productsign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
+          {
+            echo "CSC_LINK=$cert_path"
+            echo "CSC_KEY_PASSWORD=$MAC_CERTIFICATE_PASSWORD"
+            echo "APPLE_DEVELOPMENT_TEAM=$APPLE_DEVELOPMENT_TEAM"
+            echo "APPLE_API_KEY=$api_key_path"
+            echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            echo "APPLE_SIGN_IDENTITY=${APPLE_SIGN_IDENTITY_SECRET:-Developer ID Application}"
+            echo "APPLE_XCODE_SIGN_IDENTITY=${APPLE_XCODE_SIGN_IDENTITY_SECRET:-Developer ID Application}"
+            echo "APPLE_CODESIGN_TIMESTAMP=true"
+          } >> "$GITHUB_ENV"
+
+      - name: Build macOS artifacts
+        if: matrix.platform == 'mac'
+        working-directory: iroha-demo-javascript
+        run: npm run dist:mac -- --${{ matrix.arch }} --publish never
+
+      - name: Build Windows artifacts
+        if: matrix.platform == 'win'
+        working-directory: iroha-demo-javascript
+        run: npm run dist:win -- --${{ matrix.arch }} --publish never
+
+      - name: Build Linux artifacts
+        if: matrix.platform == 'linux'
+        working-directory: iroha-demo-javascript
+        run: npm run dist:linux -- --${{ matrix.arch }} --publish never
+
+      - name: Verify notarized macOS application
+        if: matrix.platform == 'mac'
+        shell: bash
+        working-directory: iroha-demo-javascript
+        run: |
+          app_count="$(find release -mindepth 2 -maxdepth 2 -type d -name 'SORA Wallet.app' | wc -l | tr -d ' ')"
+          if [[ "$app_count" != "1" ]]; then
+            echo "::error::Expected one packaged SORA Wallet.app; found $app_count."
+            exit 1
+          fi
+          app_path="$(find release -mindepth 2 -maxdepth 2 -type d -name 'SORA Wallet.app' -print -quit)"
+          codesign --verify --deep --strict --verbose=4 "$app_path"
+          xcrun stapler validate "$app_path"
+          spctl --assess --type execute --verbose=4 "$app_path"
+
+      - name: Verify signed Windows installer
+        if: matrix.platform == 'win'
+        shell: pwsh
+        working-directory: iroha-demo-javascript
+        run: |
+          $version = $env:RELEASE_TAG.Substring(1)
+          $installer = Join-Path "release" "SORA-Wallet-$version-win-x64.exe"
+          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+            throw "The exact Windows installer is missing: $installer"
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer
+          if ($signature.Status.ToString() -cne "Valid") {
+            throw "The Windows installer does not have a valid Authenticode signature."
+          }
+          if ($signature.SignerCertificate.Thumbprint.ToUpperInvariant() -cne $env:WIN_EXPECTED_CERT_THUMBPRINT) {
+            throw "The Windows installer was not signed by the exact release certificate."
+          }
+          if ($null -eq $signature.TimeStamperCertificate) {
+            throw "The Windows installer signature does not have a trusted timestamp."
+          }
+
+      - name: Collect release artifacts
+        shell: bash
+        working-directory: iroha-demo-javascript
+        run: node scripts/collect-release-artifacts.mjs --platform "${{ matrix.platform }}" --arch "${{ matrix.arch }}"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.platform }}-${{ matrix.arch }}
+          path: iroha-demo-javascript/artifact-output/*
+          if-no-files-found: error
+
+  publish:
+    name: Prepare keyless-signed draft release
+    needs:
+      - preflight
+      - build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WALLET_COMMIT_SHA: ${{ needs.preflight.outputs.wallet_sha }}
+      RELEASE_TAG_OBJECT_SHA: ${{ needs.preflight.outputs.tag_object_sha }}
+      IROHA_COMMIT_SHA: ${{ needs.preflight.outputs.iroha_sha }}
+      IROHA_PARENT_SHAS: ${{ needs.preflight.outputs.iroha_parents }}
+      IROHA_TREE_SHA: ${{ needs.preflight.outputs.iroha_tree }}
+      IROHA_JS_TREE_SHA: ${{ needs.preflight.outputs.iroha_js_tree }}
+      IROHA_CARGO_LOCK_SHA256: ${{ needs.preflight.outputs.iroha_cargo_lock_sha256 }}
+      IROHA_CARGO_LOCK_SIZE: ${{ needs.preflight.outputs.iroha_cargo_lock_size }}
+      IROHA_SIGNATURE_VERIFIED: ${{ needs.preflight.outputs.iroha_signature_verified }}
+      IROHA_SIGNATURE_REASON: ${{ needs.preflight.outputs.iroha_signature_reason }}
+      SIGSTORE_CERTIFICATE_IDENTITY: "https://github.com/${{ github.workflow_ref }}"
+      SIGSTORE_CERTIFICATE_OIDC_ISSUER: "https://token.actions.githubusercontent.com"
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Validate draft artifact inventory
+        shell: bash
+        run: |
+          expected_ref="refs/tags/$RELEASE_TAG"
+          test "$GITHUB_REF" = "$expected_ref"
+          test "$WALLET_COMMIT_SHA" = "$GITHUB_SHA"
+          test "$IROHA_COMMIT_SHA" = "$IROHA_REF"
+          version="${RELEASE_TAG#v}"
+          expected_names=(
+            "SORA-Wallet-${version}-mac-x64.dmg"
+            "SORA-Wallet-${version}-mac-x64.zip"
+            "SORA-Wallet-${version}-mac-arm64.dmg"
+            "SORA-Wallet-${version}-mac-arm64.zip"
+            "SORA-Wallet-${version}-win-x64.exe"
+            "SORA-Wallet-${version}-win-x64.zip"
+            "SORA-Wallet-${version}-linux-x64.AppImage"
+            "SORA-Wallet-${version}-linux-x64.deb"
+            "SORA-Wallet-${version}-linux-x64.rpm"
+          )
+          test "$(find artifacts -maxdepth 1 -type f | wc -l | tr -d ' ')" = "${#expected_names[@]}"
+          for name in "${expected_names[@]}"; do
+            test -f "artifacts/$name"
+            test ! -L "artifacts/$name"
+            test -s "artifacts/$name"
+          done
+
+      - name: Write immutable source identity
+        shell: bash
+        run: |
+          jq -n \
+            --arg release_tag "$RELEASE_TAG" \
+            --arg tag_object_sha "$RELEASE_TAG_OBJECT_SHA" \
+            --arg wallet_repository "$GITHUB_REPOSITORY" \
+            --arg wallet_commit_sha "$WALLET_COMMIT_SHA" \
+            --arg iroha_commit_sha "$IROHA_COMMIT_SHA" \
+            --argjson iroha_parent_shas "$IROHA_PARENT_SHAS" \
+            --arg iroha_tree_sha "$IROHA_TREE_SHA" \
+            --arg iroha_js_tree_sha "$IROHA_JS_TREE_SHA" \
+            --arg cargo_lock_sha256 "$IROHA_CARGO_LOCK_SHA256" \
+            --argjson cargo_lock_size "$IROHA_CARGO_LOCK_SIZE" \
+            --argjson iroha_signature_verified "$IROHA_SIGNATURE_VERIFIED" \
+            --arg iroha_signature_reason "$IROHA_SIGNATURE_REASON" \
+            --arg workflow_ref "$GITHUB_WORKFLOW_REF" \
+            '{
+              schema: "sora.wallet.release-source.v3",
+              release_tag: $release_tag,
+              tag_object_sha: $tag_object_sha,
+              wallet: {
+                repository: $wallet_repository,
+                commit_sha: $wallet_commit_sha
+              },
+              iroha: {
+                repository: "hyperledger-iroha/iroha",
+                commit_sha: $iroha_commit_sha,
+                parent_commits: $iroha_parent_shas,
+                tree: $iroha_tree_sha,
+                javascript_tree: $iroha_js_tree_sha,
+                commit_signature: {
+                  verified: $iroha_signature_verified,
+                  reason: $iroha_signature_reason
+                },
+                cargo_lock: {
+                  sha256: $cargo_lock_sha256,
+                  size_bytes: $cargo_lock_size
+                },
+                source_tree_clean: true,
+                sdk_policy: "current-direct-sibling-v1"
+              },
+              workflow_ref: $workflow_ref
+            }' > artifacts/SOURCE-IDENTITY.json
+
+      - name: Create checksum manifest
+        shell: bash
+        run: |
+          find artifacts -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z |
+            while IFS= read -r -d '' file; do
+              (cd artifacts && sha256sum "$(basename "$file")")
+            done > artifacts/SHA256SUMS.txt
+          test -s artifacts/SHA256SUMS.txt
+
+      - name: Create or update draft release
+        shell: bash
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --draft --verify-tag --title "$RELEASE_TAG" --generate-notes
+          elif [[ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" != "true" ]]; then
+            echo "::error::Refusing to replace assets on a published release."
+            exit 1
+          fi
+
+      - name: Upload draft distributables and checksums
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            gh release upload "$RELEASE_TAG" "$file" --clobber
+          done < <(find artifacts -maxdepth 1 -type f ! -name '*.sigstore.json' -print0 | sort -z)
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Sign release artifacts with GitHub OIDC
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            cosign sign-blob "$file" --bundle "$file.sigstore.json" --yes
+          done < <(find artifacts -maxdepth 1 -type f ! -name '*.sigstore.json' -print0 | sort -z)
+
+      - name: Verify every Sigstore bundle
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            cosign verify-blob "$file" \
+              --bundle "$file.sigstore.json" \
+              --certificate-identity "$SIGSTORE_CERTIFICATE_IDENTITY" \
+              --certificate-oidc-issuer "$SIGSTORE_CERTIFICATE_OIDC_ISSUER" \
+              --certificate-github-workflow-ref "$GITHUB_REF" \
+              --certificate-github-workflow-repository "$GITHUB_REPOSITORY" \
+              --certificate-github-workflow-sha "$GITHUB_SHA"
+          done < <(find artifacts -maxdepth 1 -type f ! -name '*.sigstore.json' -print0 | sort -z)
+
+      - name: Upload Sigstore bundles
+        shell: bash
+        run: |
+          while IFS= read -r -d '' bundle; do
+            gh release upload "$RELEASE_TAG" "$bundle" --clobber
+          done < <(find artifacts -maxdepth 1 -type f -name '*.sigstore.json' -print0 | sort -z)
+
+      - name: Verify exact draft inventory and unpublished state
+        shell: bash
+        run: |
+          find artifacts -maxdepth 1 -type f -printf '%f\n' | sort > expected-assets.txt
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' | sort > remote-assets.txt
+          if ! diff -u expected-assets.txt remote-assets.txt; then
+            echo "::error::Draft release contains a missing, duplicate, or stale asset."
+            exit 1
+          fi
+          test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true

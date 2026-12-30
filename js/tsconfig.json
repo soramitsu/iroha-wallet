@@ -1,0 +1,38 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "src/**/*.tsx",
+    "src/**/*.vue",
+    "tests/**/*.ts"
+  ],
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@iroha/iroha-js": [
+        "../iroha/javascript/iroha_js/index.d.ts"
+      ],
+      "@iroha/iroha-js/address": [
+        "../iroha/javascript/iroha_js/address.d.ts"
+      ],
+      "@iroha/iroha-js/connect-browser": [
+        "../iroha/javascript/iroha_js/connect.browser.d.ts"
+      ],
+      "@iroha/iroha-js/canonical-request": [
+        "../iroha/javascript/iroha_js/canonical-request.d.ts"
+      ],
+      "@iroha/iroha-js/smart-contract-deployment": [
+        "../iroha/javascript/iroha_js/smart-contract-deployment.d.ts"
+      ],
+      "@iroha/iroha-js/crypto": [
+        "../iroha/javascript/iroha_js/crypto.d.ts"
+      ],
+      "@iroha/connect-widget/sakura": [
+        "../iroha/javascript/iroha_connect_widget/sakura.d.ts"
+      ]
+    }
+  }
+}

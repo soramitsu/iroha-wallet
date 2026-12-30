@@ -1,0 +1,71 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.json",
+  "include": [
+    "electron/**/*.ts",
+    "src/**/*.d.ts",
+    "src/utils/accountId.ts",
+    "src/utils/assetId.ts",
+    "src/utils/chainMetadata.ts",
+    "src/utils/civicPages.ts",
+    "src/utils/disputeSplit.ts",
+    "src/utils/connectTransactionReview.ts",
+    "src/utils/irohaConnect.ts",
+    "src/utils/firstReleaseNetworkIdentity.ts",
+    "src/types/connectTransactionReview.ts",
+    "src/utils/errorMessage.ts",
+    "src/utils/endpoint.ts",
+    "src/utils/endpointFeatures.ts",
+    "src/utils/endpointScope.ts",
+    "src/utils/irohaHash.ts",
+    "src/utils/kaigiInvite.ts",
+    "src/utils/ledgerAccount.ts",
+    "src/utils/mnemonic.ts",
+    "src/utils/networkId.ts",
+    "src/utils/quantity.ts",
+    "src/utils/staking.ts",
+    "src/types/staking.ts",
+    "src/utils/secretLike.ts",
+    "src/utils/signingAlgorithms.ts",
+    "src/utils/soracloud.ts",
+    "src/utils/soraswapConnectWire.ts",
+    "src/utils/transactionFee.ts",
+    "src/types/endpointInspection.ts",
+    "src/types/appearance.ts",
+    "src/types/activity.ts",
+    "src/types/assetTransfer.ts",
+    "src/types/parliament.ts",
+    "src/types/transactionReview.ts",
+    "src/types/backup.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "src/*"
+      ],
+      "@iroha/iroha-js": [
+        "../iroha/javascript/iroha_js/index.d.ts"
+      ],
+      "@iroha/iroha-js/address": [
+        "../iroha/javascript/iroha_js/address.d.ts"
+      ],
+      "@iroha/iroha-js/connect-browser": [
+        "../iroha/javascript/iroha_js/connect.browser.d.ts"
+      ],
+      "@iroha/iroha-js/canonical-request": [
+        "../iroha/javascript/iroha_js/canonical-request.d.ts"
+      ],
+      "@iroha/iroha-js/smart-contract-deployment": [
+        "../iroha/javascript/iroha_js/smart-contract-deployment.d.ts"
+      ],
+      "@iroha/iroha-js/crypto": [
+        "../iroha/javascript/iroha_js/crypto.d.ts"
+      ],
+      "@iroha/iroha-js/transaction-codec": [
+        "../iroha/javascript/iroha_js/transaction-codec.d.ts"
+      ]
+    }
+  }
+}
