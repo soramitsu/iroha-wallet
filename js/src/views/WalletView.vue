@@ -416,9 +416,14 @@ onBeforeUnmount(() => {
   margin-block: var(--space-1);
 }
 @container (max-width: 580px) {
+  /* The buttons rest on the waves, so the sun shows between them and the balance. */
   .wallet-stage {
-    min-height: 270px;
-    padding: 22px 20px 74px;
+    min-height: 330px;
+    padding: 22px 20px 20px;
+    grid-template-rows: auto auto 1fr;
+  }
+  .wallet-quick-actions {
+    align-self: end;
   }
   .wallet-quick-actions .ui-button {
     min-width: 0;

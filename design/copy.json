@@ -1,1 +1,10 @@
-{}
+{
+  "IrohaConnect": {},
+  "Kaigi": {},
+  "Sora VPN": {},
+  "SoraCloud": {},
+  "VPN": {},
+  "Approve requests from apps you connect": {
+    "ja-JP": "接続したアプリからのリクエストを承認"
+  }
+}

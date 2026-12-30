@@ -1,5 +1,13 @@
 /** Current wallet terminology. Protocol names remain literal product names. */
 export const JAPANESE_WALLET_EDITORIAL: Readonly<Record<string, string>> = {
+  Sent: "送金",
+  Received: "受け取り",
+  "At a glance": "概要",
+  "Balance, funding, and activity": "残高、入金、履歴",
+  "Network health": "ネットワークの状態",
+  "Supply, activity, and explorer signals":
+    "供給量、活動、エクスプローラーの情報",
+  Holders: "保有者",
   Navigate: "メニュー",
   Daily: "日常の操作",
   Grow: "資産運用",

@@ -29,7 +29,9 @@ sky's lower colour, then the seigaiha waves back row first, filling each scale
 with `wave-fill` before stroking its rings with `wave-line` at 1.2. On first
 appearance the sun rises 84 units while fading in over `motion.sunrise`. Text
 stays in the upper left, above the waves and clear of the sun. Mirror the
-artwork in right-to-left languages.
+artwork in right-to-left languages. On a stage narrower than 580 points make it
+at least 330 tall and rest the Send and Receive buttons on the waves at the
+bottom, side by side, so the sun shows between them and the balance.
 
 **Crest (kamon).** Every asset and account has one, drawn from its ID, so people
 can recognise it at a glance. There are only a few hundred, so two IDs can share

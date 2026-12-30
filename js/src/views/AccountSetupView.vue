@@ -1055,7 +1055,9 @@ onBeforeUnmount(() => {
 
 .account-section {
   min-width: 0;
-  padding: 4px 0;
+  padding: var(--space-5);
+  border: 1px solid var(--frost-border);
+  border-radius: var(--radius-panel);
 }
 
 .keygen-form {
@@ -1122,6 +1124,10 @@ onBeforeUnmount(() => {
   background: var(--color-surface-inset);
   box-shadow: var(--shadow-inset);
   overflow: hidden;
+}
+
+.account-section > .actions {
+  margin-top: var(--space-4);
 }
 
 .account-row {
