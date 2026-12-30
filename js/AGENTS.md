@@ -1,4 +1,4 @@
-# AGENT NOTES — iroha-demo-javascript
+# AGENT NOTES — iroha-wallet desktop app (js)
 
 Last updated: 2026-12-25
 
