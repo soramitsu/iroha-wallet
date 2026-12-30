@@ -1,0 +1,26 @@
+# The pinned Iroha checkout every app builds against. See scripts/setup-iroha.sh.
+/iroha/
+
+.DS_Store
+node_modules/
+.idea/
+.vscode/
+*.log
+
+# Apple
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+/macos/*.xcodeproj/
+/ios/*.xcodeproj/
+
+# Android
+.gradle/
+.kotlin/
+local.properties
+/android/**/build/
+/android/app/src/sdk/jniLibs/
+
+# Local verification output
+/output/
