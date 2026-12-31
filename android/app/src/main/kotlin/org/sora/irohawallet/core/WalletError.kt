@@ -8,6 +8,9 @@ sealed interface WalletError {
     data object Offline : WalletError
     data object TimedOut : WalletError
 
+    /** The server was reached, but no secure connection to it could be made. */
+    data object NotSecured : WalletError
+
     /** The server answered, but not in the form this app understands. */
     data class InvalidResponse(val what: String) : WalletError
 
@@ -71,9 +74,17 @@ sealed interface WalletError {
 class WalletException(val error: WalletError, cause: Throwable? = null) :
     Exception(error::class.simpleName, cause)
 
-fun Throwable.asWalletError(): WalletError = when (this) {
-    is WalletException -> error
-    is java.net.SocketTimeoutException -> WalletError.TimedOut
-    is java.io.IOException -> WalletError.Offline
+/**
+ * No agreement on the encryption, or a certificate that does not prove the server. A connection
+ * that breaks later is an ordinary loss of connection.
+ */
+val Throwable.isRefusedHandshake: Boolean
+    get() = this is javax.net.ssl.SSLHandshakeException || this is javax.net.ssl.SSLPeerUnverifiedException
+
+fun Throwable.asWalletError(): WalletError = when {
+    this is WalletException -> error
+    isRefusedHandshake -> WalletError.NotSecured
+    this is java.net.SocketTimeoutException -> WalletError.TimedOut
+    this is java.io.IOException -> WalletError.Offline
     else -> WalletError.Unexpected
 }

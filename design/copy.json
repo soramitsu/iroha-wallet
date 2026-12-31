@@ -4,6 +4,9 @@
   "Sora VPN": {},
   "SoraCloud": {},
   "VPN": {},
+  "A secure connection to the server could not be made. Check the date on this device and update its system, or try another internet connection.": {
+    "ja-JP": "サーバーと安全に接続できませんでした。この端末の日付を確認してシステムを更新するか、別のインターネット接続でお試しください。"
+  },
   "Approve requests from apps you connect": {
     "ja-JP": "接続したアプリからのリクエストを承認"
   },

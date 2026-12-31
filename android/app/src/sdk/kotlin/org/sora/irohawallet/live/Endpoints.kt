@@ -107,7 +107,8 @@ internal class Endpoints(
         val claimed = claim.getOrNull()
         val proven = genesis.getOrNull()
         val identity = when {
-            isUnreachable(claim) && isUnreachable(genesis) -> EndpointIdentity.Unreachable
+            isUnreachable(claim) && isUnreachable(genesis) ->
+                if (listOf(claim, genesis).any { errorOf(it) == WalletError.NotSecured }) EndpointIdentity.NotSecured else EndpointIdentity.Unreachable
             proven?.bytes()?.toHexString() == ARCHIVED_GENESIS -> EndpointIdentity.Blocked
             claimed != null && proven != null && claimed.first != proven -> EndpointIdentity.Conflicting
             claimed == null -> EndpointIdentity.Unverified
@@ -160,8 +161,10 @@ internal class Endpoints(
         }.getOrNull()?.also { inventories[server] = Inventory(it, now()) }
     }
 
+    private fun errorOf(result: Result<*>): WalletError? = (result.exceptionOrNull() as? WalletException)?.error
+
     private fun isUnreachable(result: Result<*>): Boolean =
-        (result.exceptionOrNull() as? WalletException)?.error.let { it is WalletError.Offline || it is WalletError.TimedOut }
+        errorOf(result).let { it == WalletError.Offline || it == WalletError.TimedOut || it == WalletError.NotSecured }
 
     private suspend fun <T> attempt(work: suspend () -> T): Result<T> = try {
         Result.success(work())

@@ -83,7 +83,7 @@ public struct SampleService: WalletService {
       networkID: Self.identity.networkID, prefix: connection.network.prefix
     )
     return EndpointReport(
-      connection: connection, isReachable: scenario != .offline, expected: expected,
+      connection: connection, contact: scenario == .offline ? .silent : .answered, expected: expected,
       observed: scenario == .offline ? nil : identity,
       genesisNetworkID: scenario == .offline || scenario == .readOnly ? nil : identity.networkID,
       operations: OperationGroup.allCases.reduce(into: []) { $0.formUnion($1.required) }

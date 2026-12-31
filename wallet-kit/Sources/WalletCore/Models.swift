@@ -21,6 +21,8 @@ public struct WalletContext: Hashable, Sendable {
 
 public enum WalletError: Error, Equatable, Sendable {
   case offline
+  /// The server was reached, but no secure connection to it could be made.
+  case notSecured
   case unreadableAnswer
   /// The ledger does not hold this account until its first funds arrive.
   case accountNotOnLedger

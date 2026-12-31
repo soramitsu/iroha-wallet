@@ -15,6 +15,7 @@ import org.sora.irohawallet.design.t
 fun errorText(error: WalletError): String = when (error) {
     WalletError.Offline -> t("Check your internet connection and try again.")
     WalletError.TimedOut -> t("The network did not answer. Check your connection and try again.")
+    WalletError.NotSecured -> notSecuredText()
     is WalletError.InvalidResponse -> t("The server sent an answer this app cannot read. Try again later.")
     is WalletError.Refused -> error.message?.takeIf { it.isNotBlank() }
         ?: t("The server refused the request ({status}).", "status" to error.status)
@@ -72,7 +73,13 @@ fun identityText(identity: EndpointIdentity): String = when (identity) {
     EndpointIdentity.Conflicting -> t("The server gave two different answers about its network. Sending is paused.")
     EndpointIdentity.Unverified -> t("Endpoint identity could not be verified. Reads remain available.")
     EndpointIdentity.Unreachable -> t("The network did not answer. Check your connection and try again.")
+    EndpointIdentity.NotSecured -> notSecuredText()
 }
+
+@Composable
+@ReadOnlyComposable
+private fun notSecuredText(): String =
+    t("A secure connection to the server could not be made. Check the date on this device and update its system, or try another internet connection.")
 
 @Composable
 @ReadOnlyComposable

@@ -94,7 +94,11 @@ public enum HashLiteral {
 public struct EndpointReport: Equatable, Sendable {
   public enum Status: String, Sendable {
     case matched, mismatched, blocked, conflicting, unverified, unreachable
+    /// The server was reached, but no secure connection to it could be made.
+    case notSecured
   }
+  /// How far the wallet got with the server.
+  public enum Contact: Sendable { case answered, silent, notSecured }
   public enum Access: Sendable { case readWrite, readOnly, offline }
 
   /// An archived deployment. It can only deny a write, never allow one.
@@ -102,7 +106,7 @@ public struct EndpointReport: Equatable, Sendable {
     "cc62233ac63ec4131207a35c28b84d5fb22f0c954bd7b2d0f2edc50541117121"
 
   public let connection: WalletConnection
-  public let isReachable: Bool
+  public let contact: Contact
   /// The identity this wallet has pinned for the server.
   public let expected: NetworkIdentity?
   public let observed: NetworkIdentity?
@@ -113,12 +117,12 @@ public struct EndpointReport: Equatable, Sendable {
   public let checkedAt: Date
 
   public init(
-    connection: WalletConnection, isReachable: Bool, expected: NetworkIdentity?,
+    connection: WalletConnection, contact: Contact, expected: NetworkIdentity?,
     observed: NetworkIdentity?, genesisNetworkID: String?, operations: Set<String>?,
     checkedAt: Date = .now
   ) {
     self.connection = connection
-    self.isReachable = isReachable
+    self.contact = contact
     self.expected = expected
     self.observed = observed
     self.genesisNetworkID = genesisNetworkID
@@ -128,7 +132,7 @@ public struct EndpointReport: Equatable, Sendable {
 
   public func expecting(_ identity: NetworkIdentity?) -> EndpointReport {
     EndpointReport(
-      connection: connection, isReachable: isReachable, expected: identity, observed: observed,
+      connection: connection, contact: contact, expected: identity, observed: observed,
       genesisNetworkID: genesisNetworkID, operations: operations, checkedAt: checkedAt
     )
   }
@@ -146,7 +150,11 @@ public struct EndpointReport: Equatable, Sendable {
   }
 
   public var status: Status {
-    if !isReachable { return .unreachable }
+    switch contact {
+    case .silent: return .unreachable
+    case .notSecured: return .notSecured
+    case .answered: break
+    }
     if isBlocked { return .blocked }
     guard let observed else { return .unverified }
     if let genesisNetworkID, genesisNetworkID != observed.networkID { return .conflicting }
@@ -158,7 +166,7 @@ public struct EndpointReport: Equatable, Sendable {
   public var access: Access {
     switch status {
     case .matched where connection.isOfficial: .readWrite
-    case .unreachable: .offline
+    case .unreachable, .notSecured: .offline
     default: .readOnly
     }
   }

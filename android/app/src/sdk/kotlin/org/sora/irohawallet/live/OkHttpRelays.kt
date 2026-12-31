@@ -11,6 +11,7 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.sora.irohawallet.core.WalletError
 import org.sora.irohawallet.core.WalletException
+import org.sora.irohawallet.core.asWalletError
 import java.io.IOException
 import java.net.URI
 import java.util.Base64
@@ -67,7 +68,7 @@ internal class OkHttpRelays(client: OkHttpClient) : Relays {
 
                     private fun fail(cause: Throwable) {
                         frames.close()
-                        if (continuation.isActive) continuation.resumeWithException(WalletException(WalletError.Offline, cause))
+                        if (continuation.isActive) continuation.resumeWithException(WalletException(cause.asWalletError(), cause))
                     }
                 },
             )

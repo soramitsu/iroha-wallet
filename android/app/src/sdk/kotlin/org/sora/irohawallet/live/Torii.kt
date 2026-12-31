@@ -15,6 +15,7 @@ import org.hyperledger.iroha.sdk.json.Json
 import org.sora.irohawallet.core.WalletError
 import org.sora.irohawallet.core.WalletException
 import org.sora.irohawallet.core.WalletNetwork
+import org.sora.irohawallet.core.isRefusedHandshake
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.URI
@@ -177,6 +178,7 @@ internal fun explained(cause: Throwable): WalletException {
     chain.firstNotNullOfOrNull { it as? WalletException }?.let { return it }
     chain.firstNotNullOfOrNull { it as? ToriiApiException }?.let { return refused(it) }
     return when {
+        chain.any { it.isRefusedHandshake } -> WalletException(WalletError.NotSecured, cause)
         // OkHttp reports its call timeout this way.
         chain.any { it is InterruptedIOException || it is java.util.concurrent.TimeoutException } ->
             WalletException(WalletError.TimedOut, cause)

@@ -197,6 +197,29 @@ describe("AccountSetupView first-release local wallet flow", () => {
   );
 
   it.each([
+    "certificate has expired",
+    "write EPROTO 80:error:0A000410:SSL routines::ssl/tls alert handshake failure",
+  ])(
+    "does not blame the internet connection when the secure connection is refused (%s)",
+    async (message) => {
+      vi.mocked(getWalletSigningAlgorithms).mockRejectedValueOnce(
+        new Error(message),
+      );
+      const wrapper = mount(AccountSetupView, {
+        global: { plugins: [createPinia()] },
+      });
+      await flushPromises();
+      const problem = wrapper.get('[data-testid="setup-network-problem"]');
+      expect(problem.get('[role="alert"]').text()).toBe(
+        "Can’t reach the network",
+      );
+      expect(problem.text()).not.toContain("Check your internet connection");
+      expect(problem.get("details").text()).toContain(message);
+      wrapper.unmount();
+    },
+  );
+
+  it.each([
     { toriiUrl: "https://changed.example" },
     { networkPrefix: TAIRA_CHAIN_PRESET.connection.networkPrefix + 1 },
   ])(

@@ -185,6 +185,24 @@ struct NetworkTests {
     #expect(silent.access == .offline)
   }
 
+  @Test func aRefusedSecureConnectionIsNotBlamedOnTheInternetConnection() async {
+    struct Refusing: EndpointTransport {
+      let code: URLError.Code
+      func send(_ request: URLRequest, maximumBytes: Int) async throws -> HTTPReply {
+        throw URLError(code)
+      }
+    }
+    for code in [URLError.Code.secureConnectionFailed, .serverCertificateUntrusted] {
+      let report = await EndpointInspector(transport: Refusing(code: code))
+        .inspect(minamoto, expected: identity)
+      #expect(report.status == .notSecured)
+      #expect(report.access == .offline)
+      #expect(WalletError(URLError(code)) == .notSecured)
+    }
+    #expect(WalletError(URLError(.notConnectedToInternet)) == .offline)
+    #expect(WalletError(URLError(.networkConnectionLost)) == .offline)
+  }
+
   @Test func needsEveryOperationOfAWrite() async {
     let paths = """
       {"/v1/fees/quote":{"post":{}},"/v1/pipeline/transactions":{"post":{}},

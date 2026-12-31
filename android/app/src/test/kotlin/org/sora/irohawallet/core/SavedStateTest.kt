@@ -56,5 +56,9 @@ class SavedStateTest {
         assertEquals(WalletError.Unexpected, IllegalStateException(secret).asWalletError())
         assertEquals(WalletError.TimedOut, java.net.SocketTimeoutException().asWalletError())
         assertEquals(WalletError.Offline, java.net.UnknownHostException("host").asWalletError())
+        assertEquals(WalletError.NotSecured, javax.net.ssl.SSLHandshakeException("refused").asWalletError())
+        assertEquals(WalletError.NotSecured, javax.net.ssl.SSLPeerUnverifiedException("other host").asWalletError())
+        // A connection that was secure and then broke.
+        assertEquals(WalletError.Offline, javax.net.ssl.SSLException("reset").asWalletError())
     }
 }

@@ -116,8 +116,8 @@ struct WalletReadTests {
 
   @Test func readsRefusalsByStatusAndCodeOnly() async {
     let cases: [(HTTPReply, WalletError)] = [
-      (refusal(401, "canonical_account_not_registered"), .accountNotOnLedger),
-      (refusal(403, "canonical_account_not_registered"), .accountNotOnLedger),
+      (refusal(401, "canonical_authentication_invalid"),
+       .server(status: 401, code: "canonical_authentication_invalid")),
       (refusal(403, "query_validation_failed"),
        .server(status: 403, code: "query_validation_failed")),
       (refusal(500, "canonical_account_not_registered"),
@@ -128,6 +128,18 @@ struct WalletReadTests {
       let server = FakeServer(replies: ["\(assets)&include_total=true": [reply]])
       await #expect(throws: expected) { try await server.reader.holdings(of: account) }
     }
+  }
+
+  @Test(arguments: [401, 403])
+  func anAccountThatTheLedgerDoesNotHoldYetIsEmpty(status: Int) async throws {
+    let new = refusal(status, "canonical_account_not_registered")
+    let server = FakeServer(replies: [
+      "\(assets)&include_total=true": [new], "/v1/accounts/\(account)/history?limit=25": [new],
+    ])
+    #expect(try await server.reader.holdings(of: account).isEmpty)
+    let page = try await server.reader.activity(of: account, after: nil)
+    #expect(page.items.isEmpty)
+    #expect(page.next == nil)
   }
 
   @Test func signsNothingWithoutASigner() async {

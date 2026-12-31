@@ -42,11 +42,11 @@ public struct EndpointInspector: Sendable {
     // The document is several megabytes on TAIRA.
     async let document =
       readsOperations
-      ? read("openapi.json", of: connection, limit: 32 << 20, timeout: 45) : .unreachable
+      ? read("openapi.json", of: connection, limit: 32 << 20, timeout: 45) : .failed(.offline)
 
     let answers = await [capabilities, genesis, document]
     return EndpointReport(
-      connection: connection, isReachable: answers.contains(where: \.wasReached),
+      connection: connection, contact: Self.contact(answers),
       expected: expected, observed: answers[0].json.flatMap(Self.identity),
       genesisNetworkID: answers[1].json.flatMap(Self.genesisHash),
       operations: answers[2].json.flatMap(Self.operations)
@@ -56,21 +56,29 @@ public struct EndpointInspector: Sendable {
   // MARK: Reading
 
   private enum Probe: @unchecked Sendable {
-    case unreachable
+    case failed(WalletError)
     case refused
     case answered(Any)
 
-    var wasReached: Bool { if case .unreachable = self { false } else { true } }
+    var failure: WalletError? { if case .failed(let error) = self { error } else { nil } }
     var json: Any? { if case .answered(let value) = self { value } else { nil } }
+  }
+
+  private static func contact(_ answers: [Probe]) -> EndpointReport.Contact {
+    if answers.contains(where: { $0.failure == nil }) { return .answered }
+    return answers.contains { $0.failure == .notSecured } ? .notSecured : .silent
   }
 
   private func read(
     _ path: String, of connection: WalletConnection, limit: Int, timeout: TimeInterval = 15
   ) async -> Probe {
     let url = connection.server.appending(path: path)
-    guard
-      let reply = try? await transport.get(url, maximumBytes: limit, timeout: timeout)
-    else { return .unreachable }
+    let reply: HTTPReply
+    do {
+      reply = try await transport.get(url, maximumBytes: limit, timeout: timeout)
+    } catch {
+      return .failed(WalletError(error))
+    }
     guard reply.status == 200, reply.contentType.lowercased().contains("json"),
       let value = try? JSONSerialization.jsonObject(with: reply.body)
     else { return .refused }

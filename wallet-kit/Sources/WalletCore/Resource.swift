@@ -5,8 +5,21 @@ extension WalletError {
   public init(_ error: any Error) {
     switch error {
     case let error as WalletError: self = error
-    case is URLError: self = .offline
+    case let error as URLError: self = error.isRefusedHandshake ? .notSecured : .offline
     default: self = .unreadableAnswer
+    }
+  }
+}
+
+extension URLError {
+  /// No agreement on the encryption, or a certificate that does not prove the server.
+  /// A connection that breaks later is an ordinary loss of connection.
+  var isRefusedHandshake: Bool {
+    switch code {
+    case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+      .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot:
+      true
+    default: false
     }
   }
 }

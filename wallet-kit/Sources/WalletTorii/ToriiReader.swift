@@ -86,7 +86,7 @@ public struct ToriiReader: Sendable {
       reply = try await transport.send(request, maximumBytes: maximumBytes)
     } catch let error as URLError {
       if error.code == .cancelled { throw CancellationError() }
-      throw WalletError.offline
+      throw WalletError(error)
     }
     guard reply.status == 200 else {
       throw WalletError.refusal(status: reply.status, code: Self.refusalCode(reply))

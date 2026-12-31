@@ -84,7 +84,7 @@ struct RouterTests {
 @MainActor @Suite(.serialized)
 struct WordingTests {
   private static let errors: [WalletError] = [
-    .offline, .unreadableAnswer, .accountNotOnLedger, .permissionRequired, .notOffered, .notFound,
+    .offline, .notSecured, .unreadableAnswer, .accountNotOnLedger, .permissionRequired, .notOffered, .notFound,
     .notInThisApp, .server(status: 500, code: nil), .invalidAccountID, .aliasNotFound,
     .unreadableCode, .codeNotFor(.taira), .codeNotFor(.minamoto),
     .insufficientFunds, .reviewExpired, .contextChanged, .walletAlreadySaved,

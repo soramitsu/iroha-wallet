@@ -16,6 +16,7 @@ import org.sora.irohawallet.live.FakeNode.Companion.block
 import org.sora.irohawallet.live.FakeNode.Companion.capabilities
 import org.sora.irohawallet.live.FakeNode.Companion.hash
 import org.sora.irohawallet.live.FakeNode.Companion.honest
+import javax.net.ssl.SSLHandshakeException
 
 class EndpointsTest {
     private var time = 1_000L
@@ -68,6 +69,15 @@ class EndpointsTest {
     fun `no connection is not the same as a wrong network`() {
         val node = honest().offline("/v1/explorer/blocks/1").offline("/v1/accounts/capabilities")
         assertEquals(EndpointIdentity.Unreachable, identity(node))
+    }
+
+    @Test
+    fun `a refused secure connection is not blamed on the internet connection`() {
+        val refused = { _: Any -> throw SSLHandshakeException("no common key exchange") }
+        val claim = "/v1/accounts/capabilities"
+        val genesis = "/v1/explorer/blocks/1"
+        assertEquals(EndpointIdentity.NotSecured, identity(honest().on(claim, refused).on(genesis, refused)))
+        assertEquals(EndpointIdentity.NotSecured, identity(honest().offline(claim).on(genesis, refused)))
     }
 
     @Test

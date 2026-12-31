@@ -4,6 +4,7 @@
  "A backup operation is still finishing. Please wait and try again.": "バックアップ処理の終了を待っています。しばらくしてから再試行してください。",
  "A case appears here when a buyer or a seller goes to court.": "購入者か販売者が裁判所に申し立てると、ここに案件が表示されます。",
  "A longer lock makes the same amount count for more.": "ロック期間を長くすると、同じ金額でも投票の重みが増します。",
+ "A secure connection to the server could not be made. Check the date on this device and update its system, or try another internet connection.": "サーバーと安全に接続できませんでした。この端末の日付を確認してシステムを更新するか、別のインターネット接続でお試しください。",
  "Abstain": "棄権",
  "Accept as buyer": "購入者として承諾",
  "Accept seat": "議席を引き受ける",

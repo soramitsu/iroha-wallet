@@ -86,7 +86,7 @@ struct LiveAccess: Sendable {
     switch error {
     case is WalletError, is CancellationError: error
     case let error as URLError where error.code == .cancelled: CancellationError()
-    case is URLError: WalletError.offline
+    case is URLError: WalletError(error)
     case FeeQuoteValidationError.insufficientCapacity: WalletError.insufficientFunds
     case ToriiClientError.transport(let cause): walletError(cause)
     case ToriiClientError.api(let refusal):

@@ -136,6 +136,8 @@ dependencies {
 
     "sdkImplementation"(libs.iroha.core)
     "sdkImplementation"(libs.okhttp)
+    // TAIRA needs a key exchange that the TLS library of many Android versions lacks.
+    "sdkImplementation"(libs.conscrypt)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

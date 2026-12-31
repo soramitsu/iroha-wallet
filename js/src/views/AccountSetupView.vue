@@ -86,7 +86,7 @@
         >
           <p role="alert" class="setup-network-message">
             {{
-              signingAlgorithmLoadUnreachable
+              signingAlgorithmLoadUnreachable || signingAlgorithmLoadNotSecured
                 ? t("Can’t reach the network")
                 : signingAlgorithmCapabilityError
             }}
@@ -351,12 +351,14 @@ const DEFAULT_DOMAIN_LABEL = "default";
 // match this wallet stay signing-capability errors.
 const NETWORK_UNREACHABLE_ERROR =
   /\b(?:timed? ?out|aborted|fetch failed|failed to fetch|network ?error|socket hang up|socket disconnected|ECONNREFUSED|ECONNRESET|ECONNABORTED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENETDOWN|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_[A-Z_]+|ERR_NETWORK_CHANGED|ERR_TIMED_OUT)\b/i;
-const isNetworkUnreachableError = (error: unknown) =>
-  NETWORK_UNREACHABLE_ERROR.test(
-    error instanceof Error
-      ? `${error.name} ${error.message}`
-      : String(error ?? ""),
-  );
+// The server was reached, but its certificate or encryption was refused, so the
+// internet connection is not to blame.
+const NETWORK_NOT_SECURED_ERROR =
+  /\b(?:certificate|EPROTO|SSL routines|ERR_(?:SSL|TLS|CERT)_[A-Z_]+)\b/i;
+const errorWords = (error: unknown) =>
+  error instanceof Error
+    ? `${error.name} ${error.message}`
+    : String(error ?? "");
 const getAccountLabel = (account: (typeof session.accounts)[number]) =>
   getAccountDisplayLabel(
     account,
@@ -374,6 +376,7 @@ const signingAlgorithmOptions = ref<SigningAlgorithmOption[]>([]);
 const signingAlgorithmsLoading = ref(true);
 const signingAlgorithmLoadError = ref("");
 const signingAlgorithmLoadUnreachable = ref(false);
+const signingAlgorithmLoadNotSecured = ref(false);
 let signingAlgorithmRequest = 0;
 const selectedSigningAlgorithm = ref(DEFAULT_SIGNING_ALGORITHM);
 const activeNetworkPreset = computed(() =>
@@ -432,6 +435,7 @@ const loadSigningAlgorithmOptions = async () => {
   signingAlgorithmOptions.value = [];
   signingAlgorithmLoadError.value = "";
   signingAlgorithmLoadUnreachable.value = false;
+  signingAlgorithmLoadNotSecured.value = false;
   try {
     const options = await getWalletSigningAlgorithms(context);
     if (
@@ -449,7 +453,12 @@ const loadSigningAlgorithmOptions = async () => {
       error,
       String(error),
     );
-    signingAlgorithmLoadUnreachable.value = isNetworkUnreachableError(error);
+    const words = errorWords(error);
+    signingAlgorithmLoadNotSecured.value =
+      NETWORK_NOT_SECURED_ERROR.test(words);
+    signingAlgorithmLoadUnreachable.value =
+      !signingAlgorithmLoadNotSecured.value &&
+      NETWORK_UNREACHABLE_ERROR.test(words);
   } finally {
     if (request === signingAlgorithmRequest)
       signingAlgorithmsLoading.value = false;

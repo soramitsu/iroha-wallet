@@ -9,7 +9,10 @@ enum class EndpointIdentity {
 
     /** Both sources prove a network that is not the one this device knows. The owner may accept it in Settings. */
     Replaced,
-    Mismatched, Blocked, Conflicting, Unverified, Unreachable
+    Mismatched, Blocked, Conflicting, Unverified, Unreachable,
+
+    /** The server was reached, but no secure connection to it could be made. */
+    NotSecured
 }
 
 data class EndpointStatus(

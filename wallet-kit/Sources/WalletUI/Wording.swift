@@ -18,6 +18,8 @@ enum Wording {
     case .conflicting: t("The server gave two different answers about its network. Sending is paused.")
     case .unverified: t("Endpoint identity could not be verified. Reads remain available.")
     case .unreachable: t("The network did not answer. Check your connection and try again.")
+    case .notSecured:
+      t("A secure connection to the server could not be made. Check the date on this device and update its system, or try another internet connection.")
     }
   }
 

@@ -2,7 +2,6 @@ package org.sora.irohawallet
 
 import android.content.Context
 import android.content.Intent
-import okhttp3.OkHttpClient
 import org.hyperledger.iroha.sdk.client.transport.OkHttpTransportExecutor
 import org.sora.irohawallet.core.Bip39
 import org.sora.irohawallet.core.CallMedia
@@ -15,11 +14,12 @@ import org.sora.irohawallet.live.LiveWalletService
 import org.sora.irohawallet.live.OkHttpRelays
 import org.sora.irohawallet.live.SavedPins
 import org.sora.irohawallet.live.WebCall
+import org.sora.irohawallet.live.walletHttpClient
 import org.sora.irohawallet.ui.LaunchOptions
 
 /** The real app: the live ledger, the Keystore vault and nothing made up. */
 object AppEnvironment {
-    private val http = OkHttpClient()
+    private val http = walletHttpClient()
 
     fun service(context: Context, vault: SecretVault, @Suppress("unused") options: LaunchOptions): WalletService = LiveWalletService(
         executor = OkHttpTransportExecutor(http),

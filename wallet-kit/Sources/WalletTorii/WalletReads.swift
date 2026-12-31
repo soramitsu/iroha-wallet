@@ -13,12 +13,14 @@ extension ToriiReader {
       let items: [Row]
       let nextCursor: String?
     }
-    let rows: [Row] = try await readAll { cursor in
-      let answer: Answer = try await read(
-        ["v1", "accounts", accountID, "assets"],
-        query: [("limit", "50"), ("cursor", cursor), ("include_total", "true")], isSigned: true
-      )
-      return (answer.items, answer.nextCursor)
+    let rows: [Row] = try await unlessNew([]) {
+      try await readAll { cursor in
+        let answer: Answer = try await read(
+          ["v1", "accounts", accountID, "assets"],
+          query: [("limit", "50"), ("cursor", cursor), ("include_total", "true")], isSigned: true
+        )
+        return (answer.items, answer.nextCursor)
+      }
     }
     let holdings = try rows.map { row in
       try require(row.accountId == accountID)
@@ -28,6 +30,13 @@ extension ToriiReader {
     }
     try require(Set(holdings.map(\.id)).count == holdings.count)
     return holdings
+  }
+
+  /// An account that the ledger does not hold yet owns nothing and did nothing.
+  private func unlessNew<Value>(_ nothing: Value, _ read: () async throws -> Value) async throws
+    -> Value
+  {
+    do { return try await read() } catch WalletError.accountNotOnLedger { return nothing }
   }
 
   private func dataspace(in scope: String) throws -> Int? {
@@ -57,10 +66,12 @@ extension ToriiReader {
       let items: [Row]
       let nextCursor: String?
     }
-    let answer: Answer = try await read(
-      ["v1", "accounts", accountID, "history"], query: [("limit", "25"), ("cursor", cursor)],
-      isSigned: true
-    )
+    let answer: Answer = try await unlessNew(Answer(items: [], nextCursor: nil)) {
+      try await read(
+        ["v1", "accounts", accountID, "history"], query: [("limit", "25"), ("cursor", cursor)],
+        isSigned: true
+      )
+    }
     let items = try answer.items.map { row in
       try require(row.accountId == accountID)
       return ActivityItem(

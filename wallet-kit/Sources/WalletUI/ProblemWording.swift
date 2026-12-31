@@ -7,6 +7,7 @@ extension Wording {
   static func error(_ error: WalletError) -> String {
     switch error {
     case .offline: t("The network did not answer. Check your connection and try again.")
+    case .notSecured: blocked(.notSecured)
     case .unreadableAnswer: t("The server sent an answer this app cannot read. Try again later.")
     case .accountNotOnLedger:
       t("It joins when this wallet receives its first funds. Until then the network does not answer this wallet or accept its signature.")
