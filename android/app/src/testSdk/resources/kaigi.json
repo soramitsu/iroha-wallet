@@ -1,0 +1,200 @@
+{
+ "callId": "kaigi.universal:kaigi-0123456789abcdef",
+ "secret": "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+ "owner": "host@universal",
+ "guest": "guest@universal",
+ "publicKey": "QjxPDm7C2biJdc8yQxJj_jwO52hS3SPA17DMM8vRfAU",
+ "privateKey": "CNlw2Wre5SD85AHmAe7kTnuEPQ4-V4kiC7oUErxfNUI",
+ "offer": {
+  "schema": "iroha-demo-kaigi-secret-box/v1",
+  "saltBase64Url": "AxPYi9xG1DnfjDlZv88HYA",
+  "ivBase64Url": "nLBgFOLHgZnjY7Yc",
+  "ciphertextBase64Url": "_vPNvvZ9QXEcw7baE0lY8N_pnEkvPUd7A21o-sXoqsz9tb8LIL-ctUXUJM6n4oJhFm66U4SJNrHybd3Kcu50Ev92SOtWy7Z3XxAt_GCxvxDNErYQaXuFPFrxd0BUQZQO7iQZTLHvt6HF0sYR2qZQ0LB4t4JzrPbWqkmnWMrcJzCfqiLjJLqxKB4SCN6klYKRtnjqjG6_DHK7-5La-4AHBLkcx25YOnP91QsLt4r82RITcMO3LBGzXvaEsI-iLndWFxB9LGLiM5pIuz3AignRHvMydHA1xvEGnsnB3C5pQEt8uCV2_i3ytuMKTdNgajK3Ol7z5CvpOuWUgEqVx2p-HZBl1HXQyCnsLtz2pMDci0TFax5TeKKOy-ksEkC9iD82iexFrWZKD6Gb9yNtYGJwWWxDo5VvIJ6MhnRbY2ZMDsKMI8wzVVxqhywFq_gATbC_K0mX8zrF_2uM",
+  "authTagBase64Url": "kSzLDvbakSF_FnT5ynIekA"
+ },
+ "answer": {
+  "schema": "iroha-demo-kaigi-sealed-box/v1",
+  "ephemeralPublicKeyBase64Url": "fGOklIDFz-Y3f2wXQr_o9nNZDSSytAutVm_lS4te2xg",
+  "saltBase64Url": "bxv5SKIG5YNv75Zcu3ObvA",
+  "ivBase64Url": "kn4GFrrX-b_kAdQY",
+  "ciphertextBase64Url": "zSTNur7fVOZoTbaK986kvukpMAIIHcG6e6gisIfIPcQsMHTBTlwTe_ryZkClUL44FDu_oY83QLZ8I72g6zVbCL8UF3Hwj20VWKBWI-LOZH0dSLlh-rj8XcfGywZ86slJJHd30x9zh8VtpCOGM6ONo8O-yySzcajn8RdIz-rB-E7CojHVLR9HzFNL2DTgxx2cJ1He6wzL7tkpf-GILG4sD_vq3fPXaDMZHGA1UEOlRsktebyE3xAGhiB-MbZV4XzzoD7dPQIvbcFSrSOvTkx-qU5rRQhOb4ab4fZ-RSvfIfnlltwcVfCaFnqCyQEVUCzzJYjq_73aAhqjf0Jh14PV5o3AVe1j63aC4AE54cBdkE-uM5HJo64-sT2wXFQngor_K_9vAfo9O4ZQ6Awk9JCUDLb0rPdrKRvXxTAjg21oHx0Pj6Omb8z2RyYtMFRJvX_ozJT4vAV21pRzsHQq-Di13ZuULtx86t9IeFX130MalJ2zrmvf",
+  "authTagBase64Url": "iuPxLrjQc9gl1caI9NLPYw"
+ },
+ "links": [
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal%3Akaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "/kaigi?call=kaigi.universal%3Akaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "/kaigi?call=kaigi.universal%3Akaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "/kaigi?secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS&call=kaigi.universal:kaigi-0123456789abcdef",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "https://wallet.example/app/#/kaigi?call=kaigi.universal%3Akaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "file:///app/index.html#/kaigi?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "iroha-app://wallet/#/kaigi?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "kaigi.universal:kaigi-0123456789abcdef",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS&x=1",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=wwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS#x",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi:1/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://me@kaigi/join?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join/?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "https://a@wallet.example/#/kaigi?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "https://wallet.example/?q=1#/kaigi?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "ftp://wallet.example/#/kaigi?call=kaigi.universal:kaigi-0123456789abcdef&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=kaigi:kaigi-1&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=Kaigi.universal:kaigi-1&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=a.b.c:kaigi-1&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=a.b:x:y&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=a.b:x%20y&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=-a.b:x&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=a.b:%E4%BC%9A%E8%AD%B0&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": [
+    "a.b:会議",
+    "AwwVHicwOUJLVF1mb3iBipOcpa63wMnS"
+   ]
+  },
+  {
+   "link": "iroha://kaigi/join?call=a.b:e%CC%81&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "iroha://kaigi/join?call=%zz&secret=AwwVHicwOUJLVF1mb3iBipOcpa63wMnS",
+   "invite": null
+  },
+  {
+   "link": "hello",
+   "invite": null
+  },
+  {
+   "link": "",
+   "invite": null
+  }
+ ],
+ "names": [
+  [
+   "Hanako S.",
+   "hanako-s"
+  ],
+  [
+   " _Kenji  Mori_ ",
+   "kenji-mori"
+  ],
+  [
+   "花子",
+   "participant"
+  ],
+  [
+   "Ａ-1",
+   "1"
+  ],
+  [
+   "a--b",
+   "a-b"
+  ],
+  [
+   "",
+   "participant"
+  ],
+  [
+   "İpek",
+   "ipek"
+  ],
+  [
+   " x　y",
+   "x-y"
+  ]
+ ],
+ "wrongKey": "gNHS50l8UK9mGk-hkvlUrdZI1PN6iSO5tPZOpYEEBkk"
+}

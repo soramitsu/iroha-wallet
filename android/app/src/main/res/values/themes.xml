@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the first frame uses these; the screens take their colours from the design tokens. -->
+    <color name="window_background">#F6F0EA</color>
+
+    <style name="Theme.IrohaWallet" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

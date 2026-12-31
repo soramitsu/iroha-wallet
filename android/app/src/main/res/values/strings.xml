@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Every other string comes from design/copy.json through assets/copy. -->
+    <string name="app_name" translatable="false">Iroha Wallet</string>
+</resources>
