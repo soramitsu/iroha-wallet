@@ -362,11 +362,23 @@ const STATUS = { yes: "✅", sample: "Sample data", no: "—" };
 
 /** The same table people read is the one the apps are checked against. */
 const writeFeatureTable = () => {
+  // Reason → platform → capabilities. Nothing may be missing without a reason.
+  const missing = new Map();
   const rows = features.features.flatMap((feature) =>
     feature.capabilities.map((capability, index) => {
       const cells = Object.keys(PLATFORMS).map((platform) => {
         const status = STATUS[capability[platform]];
         if (!status) throw new Error(`${feature.id}.${capability.id}: unknown ${platform} status`);
+        const why = capability.why?.[platform];
+        if ((capability[platform] === "yes") === Boolean(why)) {
+          throw new Error(`${feature.id}.${capability.id}: say why ${platform} lacks it, and only then`);
+        }
+        if (why) {
+          const reason = missing.get(why) ?? { platforms: new Set(), capabilities: new Set() };
+          reason.platforms.add(PLATFORMS[platform]);
+          reason.capabilities.add(capability.what);
+          missing.set(why, reason);
+        }
         return status;
       });
       return `| ${index === 0 ? `**${feature.title}**` : ""} | ${capability.what} | ${cells.join(" | ")} |`;
@@ -374,9 +386,14 @@ const writeFeatureTable = () => {
   );
   write(
     "FEATURES.md",
-    `# What each app can do\n\n<!-- ${note} -->\n\n✅ works against the network. "Sample data" means the screen exists but the app\ncannot do it for real yet. — means it is missing.\n\n| Screen | Capability | ${Object.values(PLATFORMS).join(" | ")} |\n| --- | --- | ${Object.keys(PLATFORMS)
+    `# What each app can do\n\n<!-- ${note} -->\n\n✅ means that the app does it for real and a test covers it. "Sample data" means\nthat the screen exists but the app cannot do it for real yet. — means that it is\nmissing or cannot work yet, for the reason below the table.\n\n| Screen | Capability | ${Object.values(PLATFORMS).join(" | ")} |\n| --- | --- | ${Object.keys(PLATFORMS)
       .map(() => "---")
-      .join(" | ")} |\n${rows.join("\n")}\n`,
+      .join(" | ")} |\n${rows.join("\n")}\n\n## What is missing, and why\n\n${[...missing]
+      .map(
+        ([why, { platforms, capabilities }]) =>
+          `- **${[...platforms].join(", ")}**: ${why}\n${[...capabilities].map((what) => `  - ${what}`).join("\n")}`,
+      )
+      .join("\n")}\n`,
   );
 };
 

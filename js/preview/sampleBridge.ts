@@ -332,9 +332,10 @@ const sample: Partial<IrohaBridge> = {
     governance: { laneCount: 1, dataspaceCount: 1, validatorCount: 5 },
     warnings: [],
     partial: true,
+    accountNotOnLedger: false,
   }),
-  listSubscriptionPlans: async () => ({ items: [], total: 0 }),
-  listSubscriptions: async () => ({ items: [], total: 0 }),
+  listSubscriptionPlans: async () => ({ items: [], nextCursor: null }),
+  listSubscriptions: async () => ({ items: [], nextCursor: null }),
   listVpnReceipts: async () => [],
 };
 

@@ -357,9 +357,9 @@ struct ServiceReadTests {
       "/v1/nexus/lifecycle": [
         """
         {"version":1,"lanes":[
-          {"id":0,"dataspace_id":0,"visibility":"restricted"},
-          {"id":5,"dataspace_id":1,"visibility":"public"},
-          {"id":3,"dataspace_id":0,"visibility":"public"}]}
+          {"id":0,"alias":"core","dataspace_id":0,"visibility":"restricted"},
+          {"id":5,"alias":"far","dataspace_id":9884542487407331249,"visibility":"public"},
+          {"id":3,"alias":"near","dataspace_id":0,"visibility":"public"}]}
         """
       ],
       "\(lane)/validators": [
@@ -397,26 +397,29 @@ struct ServiceReadTests {
   }
 
   @Test func readsSubscriptions() async throws {
+    // A list row carries a plan's terms beside its `id`.
     let fixed = """
-      {"provider":"\(someone)","billing":{"cadence":{"kind":"fixed_period",
+      "provider":"\(someone)","billing":{"cadence":{"kind":"fixed_period",
         "detail":{"period_ms":2592000000}}},"pricing":{"kind":"fixed",
-        "detail":{"amount":"120","asset_definition":"\(xor)"}}}
+        "detail":{"amount":"120","asset_definition":"\(xor)"}}
       """
     let usage = """
-      {"provider":"\(someone)","billing":{"cadence":{"kind":"monthly_calendar",
+      "provider":"\(someone)","billing":{"cadence":{"kind":"monthly_calendar",
         "detail":{"anchor_day":1,"anchor_time_ms":0}}},"pricing":{"kind":"usage",
-        "detail":{"unit_price":"0.024","unit_key":"compute_ms","asset_definition":"\(xor)"}}}
+        "detail":{"unit_price":"0.024","unit_key":"compute_ms","asset_definition":"\(xor)"}}
       """
-    let tail = "limit=100&offset=0&count_mode=exact"
+    let plans = "/v1/subscriptions/plans?limit=100"
+    let owned = "/v1/subscriptions?filter=owned_by = \"\(account)\"&limit=100"
     let server = FakeServer([
-      "/v1/subscriptions/plans?\(tail)": [
-        #"{"items":[{"plan_id":"a","plan":\#(fixed)},{"plan_id":"b","plan":\#(usage)}],"has_more":false}"#
-      ],
-      "/v1/subscriptions?owned_by=\(account)&\(tail)": [
+      plans: [#"{"items":[{"id":"a",\#(fixed)}],"next_cursor":"more"}"#],
+      "\(plans)&cursor=more": [#"{"items":[{"id":"b",\#(usage)}],"next_cursor":null}"#],
+      // A page may be empty before the last one.
+      owned: [#"{"items":[],"next_cursor":"more"}"#],
+      "\(owned)&cursor=more": [
         """
-        {"items":[{"subscription_id":"s","plan":null,"invoice":null,"subscription":{"plan_id":"a",
-          "provider":"\(someone)","subscriber":"\(account)","status":{"status":"past_due","value":null},
-          "next_charge_ms":1000,"cancel_at_period_end":true}}],"has_more":false}
+        {"items":[{"id":"s","owned_by":"\(account)","plan":null,"invoice":null,"plan_id":"a",
+          "provider":"\(someone)","subscriber":"\(account)","status":"past_due",
+          "next_charge_ms":1000,"cancel_at_period_end":true}],"next_cursor":null}
         """
       ],
     ])
@@ -461,12 +464,52 @@ struct ServiceReadTests {
         {"peers":4,"domains":2,"accounts":30,"assets":5,"transactions_accepted":70,
          "transactions_rejected":1,"block":99,"finalized_block":98,"avg_block_time":{"ms":2000}}
         """
-      ]
+      ],
+      "/v1/nexus/lifecycle": [Self.lanes],
     ])
     let overview = try await server.reader.network()
     #expect(overview.height == 99)
     #expect(overview.blockTime == 2)
+    #expect(overview.counts?.accounts == 30)
     #expect(overview.xorSupply == nil)
+    #expect(overview.refusal == nil)
+    #expect(overview.lanes == [.init(id: 0, name: "nexus", isPublic: true)])
+  }
+
+  private static let lanes =
+    #"{"version":1,"lanes":[{"id":0,"alias":"nexus","dataspace_id":0,"visibility":"public"}]}"#
+
+  @Test func showsTheLanesWhenTheExplorerIsRefused() async throws {
+    func overview(_ status: Int, _ code: String) async throws -> NetworkOverview {
+      try await FakeServer(replies: [
+        "/v1/explorer/metrics": [refusal(status, code)],
+        "/v1/nexus/lifecycle": [HTTPReply(status: 200, body: Data(Self.lanes.utf8))],
+      ]).reader.network()
+    }
+    let new = try await overview(401, "canonical_account_not_registered")
+    #expect(new.counts == nil && new.height == nil)
+    #expect(new.refusal == .accountNotOnLedger)
+    #expect(new.lanes.count == 1)
+    let refused = try await overview(429, "rate_limited")
+    #expect(refused.refusal == .server(status: 429, code: "rate_limited"))
+    #expect(refused.lanes.count == 1)
+  }
+
+  @Test func showsTheVPNOfferWhenTheReceiptsAreRefused() async throws {
+    func receipts(_ status: Int, _ code: String) async throws -> [VPNOverview.Receipt]? {
+      let offer = """
+        {"available":false,"relay_endpoint":"","supported_exit_classes":[],"lease_secs":600,
+         "dns_servers":[]}
+        """
+      return try await FakeServer(replies: [
+        "/v1/vpn/profile": [HTTPReply(status: 200, body: Data(offer.utf8))],
+        "/v1/vpn/receipts": [refusal(status, code)],
+      ]).reader.vpn(of: account).receipts
+    }
+    // An account that the ledger does not hold yet has none, which is not a fault.
+    #expect(try await receipts(401, "canonical_account_not_registered") == [])
+    #expect(try await receipts(403, "canonical_account_not_registered") == [])
+    #expect(try await receipts(401, "canonical_authentication_invalid") == nil)
   }
 
   @Test func readsTheVPNOfferAndOwnReceipts() async throws {
@@ -491,7 +534,7 @@ struct ServiceReadTests {
     let overview = try await own.reader.vpn(of: account)
     #expect(overview.isAvailable)
     #expect(overview.exitClasses == ["standard", "low-latency"])
-    #expect(overview.receipts.first?.duration == 90.5)
+    #expect(overview.receipts?.first?.duration == 90.5)
     #expect(own.signed == ["/v1/vpn/receipts"])
     await #expect(throws: WalletError.unreadableAnswer) {
       try await server(someone).reader.vpn(of: account)

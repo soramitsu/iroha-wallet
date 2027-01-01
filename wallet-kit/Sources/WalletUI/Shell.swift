@@ -6,6 +6,7 @@ import WalletDesign
 
 struct PhoneShell: View {
   @Environment(Router.self) private var router
+  @State private var isTyping = false
 
   var body: some View {
     @Bindable var router = router
@@ -18,8 +19,19 @@ struct PhoneShell: View {
       }
       .navigationDestination(for: Router.Page.self) { PageView(page: $0) }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) { TabBar() }
+    // On top of a keyboard the bar would cover the field that is being filled in.
+    .safeAreaInset(edge: .bottom, spacing: 0) { if !isTyping { TabBar() } }
+    #if os(iOS)
+      .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+      .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
+    #endif
   }
+
+  #if os(iOS)
+    private func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
+      NotificationCenter.default.publisher(for: name)
+    }
+  #endif
 }
 
 private struct TabBar: View {

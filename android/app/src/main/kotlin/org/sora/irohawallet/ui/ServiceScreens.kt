@@ -43,6 +43,7 @@ import org.sora.irohawallet.design.Tone
 import org.sora.irohawallet.design.WalletButton
 import org.sora.irohawallet.design.WalletField
 import org.sora.irohawallet.design.generated.WalletColor
+import org.sora.irohawallet.design.generated.WalletIcon
 import org.sora.irohawallet.design.generated.WalletSpace
 import org.sora.irohawallet.design.generated.WalletType
 import org.sora.irohawallet.design.t
@@ -115,11 +116,11 @@ fun CloudScreen(screen: Screen) {
                 busy = isReading,
             )
         }
-        problem?.let { ErrorNotice(it) }
+        problem?.let { screen.ReadProblem(it) }
         val found = lease
         if (hasRead && problem == null) {
             if (found == null || found.poolStatus == null) {
-                Panel { EmptyNote(t("No lease pool yet")) }
+                Panel { EmptyNote(t("No lease pool yet"), icon = WalletIcon.Cloud) }
             } else {
                 LeasePanel(screen, found, query, service) { service = it }
             }

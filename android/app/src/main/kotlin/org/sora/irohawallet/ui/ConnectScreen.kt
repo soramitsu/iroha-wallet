@@ -35,7 +35,7 @@ fun ConnectScreen(screen: Screen) {
     val model = screen.connect
     val state by model.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(WalletSpace.x4)) {
-        state.error?.let { ErrorNotice(it, t("Connection error")) }
+        state.error?.let { screen.ReadProblem(it, t("Connection error")) }
         when (val connect = state.connect) {
             null -> PairForm(screen, model, state.isBusy)
             is ConnectState.Offered -> {

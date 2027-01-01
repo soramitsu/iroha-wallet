@@ -177,10 +177,10 @@ internal fun marks(amount: String): List<Int> = amount.indices.filter { !amount[
 private fun NextStep(screen: Screen) {
     Panel {
         LabelText(t("Your next step"))
-        HeadingText(t("Receive funds"))
-        BodyText(t("Your account joins the network when it receives its first funds. Share your account ID to get them."))
+        HeadingText(t("Receive your first funds"))
+        BodyText(t("Share this address with the sender. Make sure they use the same network."))
         WalletButton(
-            t("Receive"),
+            t("Receive funds"),
             { screen.navigator.select(Place.Feature(WalletFeature.Receive)) },
             kind = ButtonKind.Secondary,
             icon = WalletIcon.Receive,
@@ -266,7 +266,9 @@ private fun ActivityList(
             if (movement.id == openId) MovementDetails(movement)
         }
         state.isLoading -> Panel { LoadingRow(t("Loading activity…")) }
-        state.error == null || isNew -> Panel { EmptyNote(t("No activity yet. Your transfers will appear here.")) }
+        state.error == null || isNew -> Panel {
+            EmptyNote(t("No activity yet. Your transfers will appear here."), icon = WalletIcon.Receive)
+        }
     }
 }
 

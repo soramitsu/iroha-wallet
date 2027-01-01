@@ -14,7 +14,8 @@ set of features.
 | [`kaigi-media/`](kaigi-media) | Page that carries a call's sound and picture in the native apps |
 | [`design/`](design) | Colours, icons, artwork, screens and copy for all of them |
 
-[FEATURES.md](FEATURES.md) shows what each app can do today.
+[FEATURES.md](FEATURES.md) shows what each app can do today, and why anything is
+missing.
 [design/DESIGN.md](design/DESIGN.md) describes the look.
 
 ## Set up
@@ -76,6 +77,38 @@ Android needs JDK 21 and the Android SDK:
 ```bash
 cd android && ./gradlew installSdkDebug
 ```
+
+TAIRA accepts only TLS 1.3 with the X25519MLKEM768 key exchange, and refuses every
+other connection. MINAMOTO offers it too, but does not insist on it. This decides
+which systems can use TAIRA:
+
+- **Android**: the system's own TLS library in Android 15 does not offer it, so the
+  app brings [Conscrypt](https://conscrypt.org) for its own requests and relay
+  sockets (`WalletHttp.kt`). The system still decides which certificates to trust.
+  Before raising the Conscrypt version, run `TlsTest` on a device: it proves the
+  key exchange against both networks.
+- **iPhone, iPad and Mac**: the apps use the system's networking. iOS 18 cannot
+  reach TAIRA; iOS 27 and macOS 27 can. The apps still install on iOS 17 and
+  macOS 14, where only MINAMOTO can be reached.
+- **Desktop**: Electron brings its own TLS library, and it offers the key exchange.
+
+A phone or Mac that cannot make the connection says so, instead of blaming the
+internet connection.
+
+MINAMOTO proves its identity to every app, but on December 31, 2026 its nodes still
+refused the account IDs of the pinned Iroha release (`400`, `ERR_INVALID_NORM_VERSION`).
+Until they are updated, every app shows a refused request there instead of a balance
+and activity.
+
+Known limits of the native apps:
+
+- Every action is tested against made-up answers of a Torii server. No native app has
+  sent a transaction to a live network yet.
+- Calls have run between two sides on one Mac, in one iOS simulator and on one Android
+  emulator, with a made-up camera and microphone. They have never run between two real
+  devices.
+- Reading a QR code from a picture is tested. Reading one with a camera is not: neither
+  a simulator nor an emulator has a real one.
 
 Each native app also comes as a sample: the same screens with made-up data, no
 Iroha SDK and no native build. Run plain `xcodegen` and the sample scheme, or

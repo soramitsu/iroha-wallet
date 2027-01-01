@@ -36,6 +36,7 @@ import org.sora.irohawallet.design.Tone
 import org.sora.irohawallet.design.WalletButton
 import org.sora.irohawallet.design.WalletField
 import org.sora.irohawallet.design.generated.WalletColor
+import org.sora.irohawallet.design.generated.WalletIcon
 import org.sora.irohawallet.design.generated.WalletSpace
 import org.sora.irohawallet.design.generated.WalletType
 import org.sora.irohawallet.design.t
@@ -47,14 +48,14 @@ fun CourtsScreen(screen: Screen) =
         overview.docket?.let { docket ->
             HeadingText(t("Cases waiting for you"))
             if (docket.isEmpty()) {
-                Panel { EmptyNote(t("No open disputes"), t("A case appears here when a buyer or a seller goes to court.")) }
+                Panel { EmptyNote(t("No open disputes"), t("A case appears here when a buyer or a seller goes to court."), WalletIcon.Courts) }
             } else {
                 ListPanel(docket) { CaseEntry(screen, it) }
             }
         }
         HeadingText(t("Your cases"))
         if (overview.cases.isEmpty()) {
-            Panel { EmptyNote(t("No cases yet"), t("Start a protected sale, or open a case code from a seller.")) }
+            Panel { EmptyNote(t("No cases yet"), t("Start a protected sale, or open a case code from a seller."), WalletIcon.Courts) }
         } else {
             ListPanel(overview.cases) { CaseEntry(screen, it) }
         }
@@ -186,7 +187,7 @@ private fun FindCase(screen: Screen) {
             busy = isLooking,
         )
         if (isMissing) HelperText(t("No open case has this code. It may be taken or finished."))
-        problem?.let { ErrorNotice(it) }
+        problem?.let { screen.ReadProblem(it) }
     }
     found?.let { case -> ListPanel(listOf(case)) { CaseEntry(screen, it) } }
 }

@@ -12,18 +12,32 @@ extension ToriiReader {
     )
   }
 
-  /// The first public lane of the first dataspace, as in the desktop wallet.
-  private func publicLane() async throws -> Int {
-    struct Answer: Decodable {
-      struct Lane: Decodable {
-        let id: Int
-        let dataspaceId: UInt64
-        let visibility: String
-      }
+  struct Lane: Decodable {
+    let id: Int
+    let alias: String
+    let dataspaceId: UInt64
+    let visibility: String
+
+    var isPublic: Bool { visibility == "public" }
+  }
+
+  /// The lanes of the network, which anyone may read.
+  func lanes() async throws -> [Lane] {
+    struct Lifecycle: Decodable {
+      let version: Int
       let lanes: [Lane]
     }
-    let answer: Answer = try await read(["v1", "nexus", "lifecycle"])
-    let lane = answer.lanes.filter { $0.visibility == "public" }
+    let lifecycle: Lifecycle = try await read(["v1", "nexus", "lifecycle"])
+    try require(
+      lifecycle.version == 1
+        && lifecycle.lanes.allSatisfy { ["public", "restricted"].contains($0.visibility) }
+    )
+    return lifecycle.lanes
+  }
+
+  /// The first public lane of the first dataspace, as in the desktop wallet.
+  private func publicLane() async throws -> Int {
+    let lane = try await lanes().filter(\.isPublic)
       .min { ($0.dataspaceId, $0.id) < ($1.dataspaceId, $1.id) }
     guard let lane else { throw WalletError.notOffered }
     return lane.id

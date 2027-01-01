@@ -74,9 +74,9 @@ fun WelcomeScreen(app: AppModel, bip39: Bip39, connection: Connection) {
         Modifier
             .fillMaxSize()
             .statusBand(WindowInsets.statusBars, WalletColor.background.color)
+            .windowInsetsPadding(WindowInsets.ime)
             .verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .windowInsetsPadding(WindowInsets.ime)
             .padding(WalletSpace.x4),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

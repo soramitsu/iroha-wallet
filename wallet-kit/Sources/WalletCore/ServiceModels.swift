@@ -21,17 +21,35 @@ public struct NetworkOverview: Sendable {
     }
   }
 
-  public let height: UInt64
+  public struct Lane: Identifiable, Hashable, Sendable {
+    public let id: Int
+    public let name: String
+    public let isPublic: Bool
+
+    public init(id: Int, name: String, isPublic: Bool) {
+      self.id = id
+      self.name = name
+      self.isPublic = isPublic
+    }
+  }
+
+  public let height: UInt64?
   public let finalizedHeight: UInt64?
   public let blockTime: TimeInterval?
-  public let counts: Counts
+  /// Nil, like the block heights, when the ledger kept its figures from this account.
+  public let counts: Counts?
   public let xorHolders: Int?
   public let xorSupply: TokenAmount?
+  public let lanes: [Lane]
+  /// Why there are no counts.
+  public let refusal: WalletError?
 
   public init(
-    height: UInt64, finalizedHeight: UInt64?, blockTime: TimeInterval?, counts: Counts,
-    xorHolders: Int?, xorSupply: TokenAmount?
+    height: UInt64?, finalizedHeight: UInt64?, blockTime: TimeInterval?, counts: Counts?,
+    xorHolders: Int?, xorSupply: TokenAmount?, lanes: [Lane], refusal: WalletError? = nil
   ) {
+    self.lanes = lanes
+    self.refusal = refusal
     self.height = height
     self.finalizedHeight = finalizedHeight
     self.blockTime = blockTime
@@ -130,11 +148,12 @@ public struct VPNOverview: Sendable {
   public let exitClasses: [String]
   public let lease: TimeInterval
   public let dnsServers: [String]
-  public let receipts: [Receipt]
+  /// Nil when the ledger did not show them to this account.
+  public let receipts: [Receipt]?
 
   public init(
     isAvailable: Bool, relay: String, exitClasses: [String], lease: TimeInterval,
-    dnsServers: [String], receipts: [Receipt]
+    dnsServers: [String], receipts: [Receipt]?
   ) {
     self.isAvailable = isAvailable
     self.relay = relay

@@ -115,7 +115,6 @@ struct ResourceContent<Value: Sendable, Content: View>: View {
   let resource: Resource<Value>
   let retry: () async -> Void
   @ViewBuilder let content: (Value) -> Content
-  @Environment(Router.self) private var router
 
   init(
     _ resource: Resource<Value>, retry: @escaping () async -> Void,
@@ -127,18 +126,7 @@ struct ResourceContent<Value: Sendable, Content: View>: View {
   }
 
   var body: some View {
-    if let error = resource.error {
-      if error == .accountNotOnLedger {
-        Notice(Wording.error(error), title: t("Receive your first funds")) {
-          Button(t("Receive funds")) { router.open(.receive) }
-            .buttonStyle(SecondaryButtonStyle())
-        }
-      } else {
-        Notice(Wording.error(error), tone: .danger) {
-          Button(t("Try again")) { Task { await retry() } }.buttonStyle(SecondaryButtonStyle())
-        }
-      }
-    }
+    if let error = resource.error { ReadProblem(error, retry: retry) }
     if let value = resource.value {
       content(value)
     } else if resource.error == nil {
@@ -148,6 +136,30 @@ struct ResourceContent<Value: Sendable, Content: View>: View {
       }
       .frame(maxWidth: .infinity, minHeight: 120)
       .accessibilityElement(children: .combine)
+    }
+  }
+}
+
+/// Why a read brought nothing. An account without funds is shown the way to its first ones.
+struct ReadProblem: View {
+  private let error: WalletError
+  private let retry: () async -> Void
+  @Environment(Router.self) private var router
+
+  init(_ error: WalletError, retry: @escaping () async -> Void) {
+    self.error = error
+    self.retry = retry
+  }
+
+  var body: some View {
+    if error == .accountNotOnLedger {
+      Notice(Wording.error(error), title: t("Your account is not on this network yet")) {
+        Button(t("Receive funds")) { router.open(.receive) }.buttonStyle(SecondaryButtonStyle())
+      }
+    } else {
+      Notice(Wording.error(error), tone: .danger) {
+        Button(t("Try again")) { Task { await retry() } }.buttonStyle(SecondaryButtonStyle())
+      }
     }
   }
 }

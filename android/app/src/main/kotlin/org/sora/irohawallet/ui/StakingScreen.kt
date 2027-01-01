@@ -57,7 +57,7 @@ fun StakingScreen(screen: Screen) = screen.Loaded(screen.load("staking") { scree
         { order = it },
     )
     if (overview.validators.isEmpty()) {
-        Panel { EmptyNote(t("No validators found for this lane.")) }
+        Panel { EmptyNote(t("No validators found for this lane."), icon = WalletIcon.Staking) }
     } else {
         val sorted = overview.validators.sortedByDescending {
             if (order == ValidatorOrder.TotalStake) it.totalStake else it.selfStake

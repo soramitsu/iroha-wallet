@@ -20,6 +20,7 @@ import org.sora.irohawallet.core.FeeKind
 import org.sora.irohawallet.core.Quantity
 import org.sora.irohawallet.core.VoteChoice
 import org.sora.irohawallet.core.VpnExit
+import org.sora.irohawallet.core.VpnReceipt
 import org.sora.irohawallet.core.VpnReceiptStatus
 import org.sora.irohawallet.core.WalletAction
 import org.sora.irohawallet.core.WalletError
@@ -167,6 +168,34 @@ class LiveWalletServiceTest {
         assertNull(vpn.relay)
         assertNull(vpn.receipts)
         assertFalse("this app never offers to connect", Ability.Vpn in service().abilities)
+    }
+
+    @Test
+    fun `the lanes show even when the explorer refuses the account`() = runBlocking {
+        suspend fun stats(status: Int, code: String) = service(
+            FakeNode.honest().json("/v1/explorer/metrics", """{"code":"$code","message":"m"}""", status)
+                .json("/v1/explorer/asset-definitions/$XOR_ASSET_ID/snapshot", """{"code":"$code","message":"m"}""", status)
+                .json(
+                    "/v1/nexus/lifecycle",
+                    """{"version":1,"lanes":[{"id":0,"alias":"nexus","dataspace_id":0,"visibility":"public"}]}""",
+                ),
+        ).stats(session)
+        val new = stats(401, "canonical_account_not_registered")
+        assertEquals(WalletError.AccountNotOnLedger, new.refusal)
+        assertEquals(null, new.blockHeight)
+        assertEquals("nexus", new.lanes.single().alias)
+        val refused = stats(429, "rate_limited")
+        assertTrue(refused.refusal is WalletError.Refused)
+        assertEquals("nexus", refused.lanes.single().alias)
+    }
+
+    @Test
+    fun `a new account has no receipts, which is not a fault`() = runBlocking {
+        for (status in listOf(401, 403)) {
+            val node = FakeNode.honest().json("/v1/vpn/profile", vpnProfile(available = false))
+                .json("/v1/vpn/receipts", """{"code":"canonical_account_not_registered","message":"m"}""", status)
+            assertEquals(emptyList<VpnReceipt>(), service(node).vpn(session).receipts)
+        }
     }
 
     @Test

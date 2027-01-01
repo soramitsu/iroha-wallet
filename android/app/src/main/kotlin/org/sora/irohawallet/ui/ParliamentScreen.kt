@@ -53,6 +53,7 @@ import org.sora.irohawallet.design.generated.WalletType
 import org.sora.irohawallet.design.t
 import java.math.BigDecimal
 import java.math.MathContext
+import org.sora.irohawallet.design.generated.WalletIcon
 
 @Composable
 fun ParliamentScreen(screen: Screen) =
@@ -66,7 +67,11 @@ fun ParliamentScreen(screen: Screen) =
         val shown = overview.referenda.filter { (it.status == VoteStatus.Closed) == showsFinished }
         if (shown.isEmpty()) {
             Panel {
-                EmptyNote(t("Nothing to vote on right now"), t("New questions appear here as soon as a citizen proposes one."))
+                EmptyNote(
+                    t("Nothing to vote on right now"),
+                    t("New questions appear here as soon as a citizen proposes one."),
+                    WalletIcon.Governance,
+                )
             }
         } else {
             ListPanel(shown) { Question(screen, it, overview.clock) }
@@ -123,6 +128,7 @@ private fun Duties(screen: Screen, overview: ParliamentOverview) {
             EmptyNote(
                 t("No duties right now"),
                 t("Parliament bodies are filled by lot from all citizens. If you are chosen, your invitation appears here."),
+                WalletIcon.Governance,
             )
         }
     } else {

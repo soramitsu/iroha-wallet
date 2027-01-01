@@ -24,6 +24,7 @@ import org.sora.irohawallet.design.Panel
 import org.sora.irohawallet.design.StatusBadge
 import org.sora.irohawallet.design.Tone
 import org.sora.irohawallet.design.generated.WalletColor
+import org.sora.irohawallet.design.generated.WalletIcon
 import org.sora.irohawallet.design.generated.WalletSpace
 import org.sora.irohawallet.design.generated.WalletType
 import org.sora.irohawallet.design.t
@@ -34,13 +35,19 @@ fun SubscriptionsScreen(screen: Screen) =
         WriteGate(screen, Ability.Subscribe)
         HeadingText(t("Your subscriptions"))
         if (overview.owned.isEmpty()) {
-            Panel { EmptyNote(t("No subscriptions yet")) }
+            Panel {
+                EmptyNote(
+                    t("No subscriptions yet"),
+                    t("This account has no subscriptions on the active network."),
+                    WalletIcon.Subscriptions,
+                )
+            }
         } else {
             ListPanel(overview.owned) { SubscriptionRow(screen, it) }
         }
         HeadingText(t("Available plans"))
         if (overview.plans.isEmpty()) {
-            Panel { EmptyNote(t("No live plans found")) }
+            Panel { EmptyNote(t("No live plans found."), icon = WalletIcon.Subscriptions) }
         } else {
             ListPanel(overview.plans) { plan -> PlanRow(screen, plan) }
         }

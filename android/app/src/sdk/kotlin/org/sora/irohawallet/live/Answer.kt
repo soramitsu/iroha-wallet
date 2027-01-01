@@ -45,13 +45,19 @@ internal class Answer(private val json: JsonObject, val where: String) {
         is JsonNull -> null
         is JsonNumber -> try {
             value.toLongExact().takeIf { it >= 0 } ?: invalid("$where.$name")
-        } catch (_: ArithmeticException) {
+        } catch (_: IllegalStateException) {
+            // The SDK's answer to a fraction, and to a number that needs more than 64 bits.
             invalid("$where.$name")
         } catch (_: IllegalArgumentException) {
+            // An exponent beyond every number.
             invalid("$where.$name")
         }
         else -> invalid("$where.$name")
     }
+
+    /** An identifier that may use all 64 bits, which a [Long] cannot hold. */
+    fun unsigned(name: String): ULong =
+        (field(name) as? JsonNumber)?.takeIf { it.isInteger }?.text?.toULongOrNull() ?: invalid("$where.$name")
 
     /** A height, count or time that the ledger spells as decimal text. */
     fun decimal(name: String): Long = decimalOrNull(name) ?: invalid("$where.$name")

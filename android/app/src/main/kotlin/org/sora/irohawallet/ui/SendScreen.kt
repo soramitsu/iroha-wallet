@@ -51,6 +51,7 @@ import org.sora.irohawallet.design.Tone
 import org.sora.irohawallet.design.WalletButton
 import org.sora.irohawallet.design.WalletField
 import org.sora.irohawallet.design.generated.WalletColor
+import org.sora.irohawallet.design.generated.WalletFeature
 import org.sora.irohawallet.design.generated.WalletIcon
 import org.sora.irohawallet.design.generated.WalletSpace
 import org.sora.irohawallet.design.generated.WalletType
@@ -104,6 +105,15 @@ fun SendScreen(screen: Screen) {
         return
     }
 
+    if (state.error == WalletError.AccountNotOnLedger || (state.value != null && sendable.isEmpty())) {
+        Panel {
+            EmptyNote(t("No assets yet. Receive funds to get started."), icon = WalletIcon.Receive) {
+                WalletButton(t("Receive funds"), { screen.navigator.select(Place.Feature(WalletFeature.Receive)) })
+            }
+        }
+        return
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(WalletSpace.x4)) {
         Panel {
             WalletField(
@@ -142,7 +152,7 @@ fun SendScreen(screen: Screen) {
                 singleLine = false,
             )
         }
-        state.error?.let { ErrorNotice(it, t("Balances unavailable"), holdings::refresh) }
+        state.error?.let { screen.ReadProblem(it, t("Balances unavailable"), holdings::refresh) }
         problem?.let { Notice(t("Check the recipient"), errorText(it), Tone.Danger) }
         WriteGate(screen, Ability.Transfer)
         HelperText(t("Your network fee and maximum total will appear before you send."))

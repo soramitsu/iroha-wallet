@@ -5,6 +5,7 @@ import org.hyperledger.iroha.sdk.json.Json
 import org.hyperledger.iroha.sdk.json.JsonArray
 import org.hyperledger.iroha.sdk.json.JsonObject
 import org.hyperledger.iroha.sdk.json.JsonString
+import org.hyperledger.iroha.sdk.query.Filter
 import org.sora.irohawallet.core.Quantity
 import org.sora.irohawallet.core.ReviewFact
 import org.sora.irohawallet.core.SubscriptionChange
@@ -102,17 +103,13 @@ internal class SubscriptionDrafts(
         return "sub_${seed}_${now().toString(BASE_36)}_${random(ID_BYTES).toHexString()}\$subscriptions.universal"
     }
 
+    /** The terms alone: a list row carries them beside the plan's ID. */
     private suspend fun plan(planId: String): JsonObject {
-        var offset = 0L
-        while (offset <= MAX_PLANS) {
-            val query = listOf("limit" to "$PLANS_PAGE", "offset" to "$offset", "count_mode" to "exact")
-            val page = Answer.of(torii.read("/v1/subscriptions/plans", query), "plans")
-            val rows = page.rows("items")
-            rows.firstOrNull { it.text("plan_id") == planId }?.let { return it.json("plan") }
-            offset += rows.size
-            if (rows.isEmpty() || offset >= page.long("total")) break
-        }
-        throw WalletException(WalletError.ContextChanged)
+        val query = listOf("filter" to (Filter.field("id") eq planId).toString())
+        val rows = Answer.of(torii.read("/v1/subscriptions/plans", query), "plans").jsonRows("items")
+        val row = rows.firstOrNull() ?: throw WalletException(WalletError.ContextChanged)
+        if (rows.size != 1 || row["id"] != JsonString(planId)) invalid("plans.items")
+        return JsonObject(row.members - "id")
     }
 
     // What an owner does
@@ -319,8 +316,6 @@ internal class SubscriptionDrafts(
         private const val REMOVE = "iroha.remove_key_value"
         private const val SET = "iroha.set_key_value"
         private const val CLOCK_SKEW_MS = 30_000L
-        private const val PLANS_PAGE = 100
-        private const val MAX_PLANS = 10_000L
         private const val SEED_LENGTH = 28
         private const val ID_BYTES = 4
         private const val BASE_36 = 36

@@ -1,4 +1,5 @@
 import { ToriiHttpError, type Page } from "@iroha/iroha-js";
+import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
 
 /**
  * Whether Torii refused a signed read because the ledger does not hold the
@@ -29,6 +30,19 @@ export const isAccountNotRegisteredResponse = async (
     status: response.status,
     code: (refusal as { code?: unknown } | null)?.code,
   });
+};
+
+/** Puts this refusal of an SDK read in the form that crosses the preload bridge. */
+export const namingNewAccount = async <T>(
+  read: () => Promise<T>,
+): Promise<T> => {
+  try {
+    return await read();
+  } catch (error) {
+    if (error instanceof ToriiHttpError && isAccountNotRegistered(error))
+      throw accountNotOnLedgerError();
+    throw error;
+  }
 };
 
 /** An account the ledger does not hold owns nothing and has done nothing. */

@@ -11,8 +11,8 @@ import javax.net.ssl.X509TrustManager
  * The client for all of the wallet's own requests and relay sockets.
  *
  * TAIRA accepts only TLS 1.3 with the X25519MLKEM768 key exchange. The TLS library of Android 15
- * and older does not offer it, so the wallet brings Conscrypt and uses it here alone. Which
- * servers to trust stays the system's decision, and OkHttp still checks the host name.
+ * does not offer it, so the wallet brings Conscrypt and uses it here alone. Which servers to
+ * trust stays the system's decision, and OkHttp still checks the host name.
  */
 internal fun walletHttpClient(): OkHttpClient {
     val trust = systemTrust()

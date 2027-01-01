@@ -96,47 +96,50 @@ const subscriptionItem = () => ({
   plan: usagePlan(),
 });
 
+/** The same subscription as a list row: flat, with its status as plain text. */
+const subscriptionRow = (item = subscriptionItem()) => ({
+  ...item.subscription,
+  id: item.subscription_id,
+  owned_by: SUBSCRIBER_ID,
+  status: item.subscription.status.status,
+  invoice: item.invoice,
+  plan: item.plan,
+});
+
+const page = (...items: unknown[]) => ({ items, next_cursor: null });
+
 describe("subscription response boundary", () => {
   it("accepts the exact empty payload served by live list routes", () => {
-    const empty = {
-      items: [],
-      total: 0,
-      has_more: false,
-      count_mode: "exact",
-    };
-    expect(decodeSubscriptionPlanListResponse(empty)).toEqual({
-      items: [],
-      total: 0,
-    });
-    expect(decodeSubscriptionListResponse(empty)).toEqual({
-      items: [],
-      total: 0,
-    });
+    const empty = { items: [], nextCursor: null };
+    expect(decodeSubscriptionPlanListResponse(page())).toEqual(empty);
+    expect(decodeSubscriptionListResponse(page())).toEqual(empty);
   });
 
-  it("decodes full exact first-release plan, state, and invoice payloads", () => {
+  it("decodes full exact plan, state, and invoice rows", () => {
     const plan = fixedPlan();
     expect(
-      decodeSubscriptionPlanListResponse({
-        items: [{ plan_id: PLAN_ID, plan }],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
-      }),
-    ).toEqual({
-      items: [{ plan_id: PLAN_ID, plan }],
-      total: 1,
-    });
+      decodeSubscriptionPlanListResponse(page({ id: PLAN_ID, ...plan })),
+    ).toEqual({ items: [{ plan_id: PLAN_ID, plan }], nextCursor: null });
 
     const item = subscriptionItem();
     expect(
-      decodeSubscriptionListResponse({
-        items: [item],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
-      }),
-    ).toEqual({ items: [item], total: 1 });
+      decodeSubscriptionListResponse(page(subscriptionRow()), SUBSCRIBER_ID),
+    ).toEqual({ items: [item], nextCursor: null });
+  });
+
+  it("passes on where the next page starts, also after an empty page", () => {
+    expect(
+      decodeSubscriptionPlanListResponse({ items: [], next_cursor: "abc" }),
+    ).toEqual({ items: [], nextCursor: "abc" });
+    expect(() =>
+      decodeSubscriptionListResponse({ items: [], next_cursor: 7 }),
+    ).toThrow("next_cursor");
+  });
+
+  it("refuses rows of another owner", () => {
+    expect(() =>
+      decodeSubscriptionListResponse(page(subscriptionRow()), PROVIDER_ID),
+    ).toThrow("owned_by does not match");
   });
 
   it("accepts canonical nullable read fields but requires them to be present", () => {
@@ -162,54 +165,25 @@ describe("subscription response boundary", () => {
       "invalid fields",
     );
     expect(() =>
+      decodeSubscriptionListResponse({ items: [], nextCursor: null }),
+    ).toThrow("invalid fields");
+    // The retired page and row shapes.
+    expect(() =>
       decodeSubscriptionListResponse({
         items: [],
         total: 0,
-        hasMore: false,
+        has_more: false,
         count_mode: "exact",
       }),
     ).toThrow("invalid fields");
     expect(() =>
-      decodeSubscriptionListResponse({
-        items: [],
-        total: 0,
-        has_more: false,
-        count_mode: "bounded",
-      }),
-    ).toThrow('count_mode must be "exact"');
+      decodeSubscriptionListResponse(page(subscriptionItem())),
+    ).toThrow("invalid fields");
     expect(() =>
-      decodeSubscriptionListResponse({
-        items: [subscriptionItem()],
-        total: 0,
-        has_more: false,
-        count_mode: "exact",
-      }),
-    ).toThrow("pagination metadata");
-  });
-
-  it("accepts exact totals on a paginated final page", () => {
-    const plan = fixedPlan();
-    expect(
-      decodeSubscriptionPlanListResponse({
-        items: [{ plan_id: PLAN_ID, plan }],
-        total: 101,
-        has_more: false,
-        count_mode: "exact",
-      }),
-    ).toEqual({
-      items: [{ plan_id: PLAN_ID, plan }],
-      total: 101,
-    });
-
-    const item = subscriptionItem();
-    expect(
-      decodeSubscriptionListResponse({
-        items: [item],
-        total: 101,
-        has_more: false,
-        count_mode: "exact",
-      }),
-    ).toEqual({ items: [item], total: 101 });
+      decodeSubscriptionPlanListResponse(
+        page({ plan_id: PLAN_ID, plan: fixedPlan() }),
+      ),
+    ).toThrow("id");
   });
 
   it("rejects missing, extra, and legacy nested fields", () => {
@@ -219,10 +193,8 @@ describe("subscription response boundary", () => {
     extraPlanField.currency = "XOR";
     expect(() =>
       decodeSubscriptionPlanListResponse({
-        items: [{ plan_id: PLAN_ID, plan: extraPlanField }],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
+        items: [{ id: PLAN_ID, ...extraPlanField }],
+        next_cursor: null,
       }),
     ).toThrow("unexpected currency");
 
@@ -278,19 +250,15 @@ describe("subscription response boundary", () => {
       decodeSubscriptionPlanListResponse({
         items: [
           {
-            plan_id: PLAN_ID,
-            plan: {
-              ...fixedPlan(),
-              billing: {
-                ...fixedPlan().billing,
-                max_failures: 4_294_967_296,
-              },
+            id: PLAN_ID,
+            ...fixedPlan(),
+            billing: {
+              ...fixedPlan().billing,
+              max_failures: 4_294_967_296,
             },
           },
         ],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
+        next_cursor: null,
       }),
     ).toThrow("must be at most");
   });
@@ -301,45 +269,38 @@ describe("subscription response boundary", () => {
         decodeSubscriptionPlanListResponse({
           items: [
             {
-              plan_id: PLAN_ID,
-              plan: {
-                ...fixedPlan(),
-                pricing: {
-                  kind: "fixed",
-                  detail: {
-                    amount,
-                    asset_definition: CHARGE_ASSET_ID,
-                  },
+              id: PLAN_ID,
+              ...fixedPlan(),
+              pricing: {
+                kind: "fixed",
+                detail: {
+                  amount,
+                  asset_definition: CHARGE_ASSET_ID,
                 },
               },
             },
           ],
-          total: 1,
-          has_more: false,
-          count_mode: "exact",
+          next_cursor: null,
         }),
       ).toThrow("Quantity");
     }
 
     expect(() =>
       decodeSubscriptionPlanListResponse({
-        items: [{ plan_id: "xor#universal", plan: fixedPlan() }],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
+        items: [{ id: "xor#universal", ...fixedPlan() }],
+        next_cursor: null,
       }),
     ).toThrow("Base58 asset definition ID");
     expect(() =>
       decodeSubscriptionPlanListResponse({
         items: [
           {
-            plan_id: PLAN_ID,
-            plan: { ...fixedPlan(), provider: "testuProvider" },
+            id: PLAN_ID,
+            ...fixedPlan(),
+            provider: "testuProvider",
           },
         ],
-        total: 1,
-        has_more: false,
-        count_mode: "exact",
+        next_cursor: null,
       }),
     ).toThrow("canonical I105");
     expect(() =>

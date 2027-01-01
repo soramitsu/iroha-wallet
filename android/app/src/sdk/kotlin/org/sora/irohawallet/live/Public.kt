@@ -29,7 +29,7 @@ internal object Public {
             NetworkLane(
                 id = lane.long("id"),
                 alias = lane.text("alias"),
-                dataspaceId = lane.long("dataspace_id").toString(),
+                dataspaceId = lane.unsigned("dataspace_id"),
                 isPublic = when (lane.text("visibility")) {
                     "public" -> true
                     "restricted" -> false
@@ -38,6 +38,10 @@ internal object Public {
             )
         }
     }
+
+    /** The first public lane of the first dataspace, as in the desktop wallet. */
+    fun stakingLane(lanes: List<NetworkLane>): NetworkLane? =
+        lanes.filter { it.isPublic }.minWithOrNull(compareBy({ it.dataspaceId }, { it.id }))
 
     fun validators(json: Json, laneId: Long): List<Validator> = laneRows(json, laneId, "validators").map { row ->
         val status = row.inner("status")

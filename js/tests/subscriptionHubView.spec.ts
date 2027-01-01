@@ -165,13 +165,16 @@ describe("SubscriptionHubView live capability gating", () => {
     vi.mocked(createSubscription).mockReset();
     vi.mocked(pauseSubscription).mockReset();
     vi.mocked(reconcileSubscriptionMutation).mockReset();
-    vi.mocked(listSubscriptions).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(listSubscriptions).mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
   });
 
   it("renders a genuine empty state without a manual-plan write path", async () => {
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [],
-      total: 0,
+      nextCursor: null,
     });
     const wrapper = await mountView(true);
 
@@ -187,7 +190,7 @@ describe("SubscriptionHubView live capability gating", () => {
   it("does not report a create success when Torii returns ok false", async () => {
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [{ plan_id: "plan-1", plan: { provider: "provider-1" } }],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(createSubscription).mockResolvedValue({
       ok: false,
@@ -215,7 +218,7 @@ describe("SubscriptionHubView live capability gating", () => {
     const transactionHash = "ab".repeat(32);
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [{ plan_id: "plan-1", plan: { provider: "provider-1" } }],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(createSubscription).mockResolvedValue({
       ok: true,
@@ -293,7 +296,7 @@ describe("SubscriptionHubView live capability gating", () => {
           plan: { provider: "provider-1" },
         },
       ],
-      total: 1,
+      nextCursor: null,
     });
     const wrapper = await mountView(false);
     const addTab = wrapper
@@ -314,7 +317,7 @@ describe("SubscriptionHubView live capability gating", () => {
   it("keeps supported subscription operations live when one action route is missing", async () => {
     vi.mocked(listSubscriptions).mockResolvedValue({
       items: [subscriptionRecord("subscription-live")],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [
@@ -323,7 +326,7 @@ describe("SubscriptionHubView live capability gating", () => {
           plan: { provider: "provider-1" },
         },
       ],
-      total: 1,
+      nextCursor: null,
     });
 
     const wrapper = await mountView({
@@ -365,9 +368,12 @@ describe("SubscriptionHubView live capability gating", () => {
     };
     vi.mocked(listSubscriptions).mockResolvedValue({
       items: [record],
-      total: 1,
+      nextCursor: null,
     });
-    vi.mocked(listSubscriptionPlans).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(listSubscriptionPlans).mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
     const wrapper = await mountView(true);
     const disabled = (text: string) =>
       wrapper
@@ -390,11 +396,11 @@ describe("SubscriptionHubView live capability gating", () => {
     };
     vi.mocked(listSubscriptions).mockResolvedValue({
       items: [record],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [],
-      total: 0,
+      nextCursor: null,
     });
 
     const wrapper = await mountView(true);
@@ -406,11 +412,11 @@ describe("SubscriptionHubView live capability gating", () => {
   it("clears account A immediately and ignores its response after account B loads", async () => {
     const subscriptionsA = deferred<{
       items: SubscriptionListItemView[];
-      total: number;
+      nextCursor: string | null;
     }>();
     const subscriptionsB = deferred<{
       items: SubscriptionListItemView[];
-      total: number;
+      nextCursor: string | null;
     }>();
     vi.mocked(listSubscriptions).mockImplementation(({ ownedBy }) =>
       ownedBy === "alice@wonderland"
@@ -419,7 +425,7 @@ describe("SubscriptionHubView live capability gating", () => {
     );
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [{ plan_id: "plan", plan: {} }],
-      total: 1,
+      nextCursor: null,
     });
 
     const wrapper = await mountView(true);
@@ -446,14 +452,14 @@ describe("SubscriptionHubView live capability gating", () => {
 
     subscriptionsB.resolve({
       items: [subscriptionRecord("subscription-b")],
-      total: 1,
+      nextCursor: null,
     });
     await flushPromises();
     expect(wrapper.text()).toContain("subscription-b");
 
     subscriptionsA.resolve({
       items: [subscriptionRecord("subscription-a")],
-      total: 1,
+      nextCursor: null,
     });
     await flushPromises();
     await flushPromises();
@@ -475,11 +481,11 @@ describe("SubscriptionHubView live capability gating", () => {
     }));
     vi.mocked(listSubscriptions).mockResolvedValue({
       items: records,
-      total: records.length,
+      nextCursor: null,
     });
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: plans,
-      total: plans.length,
+      nextCursor: null,
     });
 
     const wrapper = await mountView(true);
@@ -503,7 +509,7 @@ describe("SubscriptionHubView live capability gating", () => {
 
     useSubscriptionStore().$patch({
       records: records.slice(0, 10),
-      total: 10,
+      nextCursor: null,
     } as any);
     await flushPromises();
     expect(
@@ -515,7 +521,7 @@ describe("SubscriptionHubView live capability gating", () => {
 
     useSubscriptionStore().$patch({
       records,
-      total: records.length,
+      nextCursor: null,
     } as any);
     await flushPromises();
     expect(

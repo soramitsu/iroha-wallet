@@ -418,9 +418,6 @@
   "You did not take part. Record your absence to free the seat.": {
     "ja-JP": "参加しませんでした。欠席を記録すると、議席が空きます。"
   },
-  "Your account joins the network when it receives its first funds. Share your account ID to get them.": {
-    "ja-JP": "最初の入金を受け取ると、アカウントがネットワークに登録されます。アカウントIDを共有して受け取ってください。"
-  },
   "Your key stays on this device.": {
     "ja-JP": "鍵はこの端末にだけ保存されます。"
   },
@@ -1083,9 +1080,6 @@
   },
   "Remove": {
     "ja-JP": "削除"
-  },
-  "No live plans found": {
-    "ja-JP": "利用できるプランはありません"
   },
   "IrohaConnect Pairing": {
     "ja-JP": "IrohaConnectのペアリング"

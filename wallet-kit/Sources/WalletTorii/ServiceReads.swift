@@ -19,21 +19,27 @@ extension ToriiReader {
       let holdersTotal: Int
       let totalSupply: TokenAmount
     }
-    async let metrics: Metrics = read(["v1", "explorer", "metrics"], isSigned: true)
+    async let metrics: (Metrics?, WalletError?) = unlessKept {
+      try await read(["v1", "explorer", "metrics"], isSigned: true)
+    }
     // The network's own figures still help when XOR's cannot be read.
     async let snapshot: Snapshot? = try? read(
       ["v1", "explorer", "asset-definitions", AssetID.xor, "snapshot"], isSigned: true
     )
-    let (network, xor) = try await (metrics, snapshot)
-    return NetworkOverview(
-      height: network.block, finalizedHeight: network.finalizedBlock,
-      blockTime: network.avgBlockTime.map { $0.ms / 1000 },
-      counts: .init(
-        accounts: network.accounts, assets: network.assets, domains: network.domains,
-        peers: network.peers, accepted: network.transactionsAccepted,
-        rejected: network.transactionsRejected
-      ),
-      xorHolders: xor?.holdersTotal, xorSupply: xor?.totalSupply
+    async let lanes = lanes()
+    let ((network, refusal), xor) = try await (metrics, snapshot)
+    return try await NetworkOverview(
+      height: network?.block, finalizedHeight: network?.finalizedBlock,
+      blockTime: network?.avgBlockTime.map { $0.ms / 1000 },
+      counts: network.map {
+        .init(
+          accounts: $0.accounts, assets: $0.assets, domains: $0.domains, peers: $0.peers,
+          accepted: $0.transactionsAccepted, rejected: $0.transactionsRejected
+        )
+      },
+      xorHolders: xor?.holdersTotal, xorSupply: xor?.totalSupply,
+      lanes: lanes.map { .init(id: $0.id, name: $0.alias, isPublic: $0.isPublic) },
+      refusal: refusal
     )
   }
 
@@ -176,14 +182,18 @@ extension ToriiReader {
     }
     struct Receipts: Decodable { let items: [Receipt] }
     async let profile: Profile = read(["v1", "vpn", "profile"])
-    async let receipts: Receipts = read(["v1", "vpn", "receipts"], isSigned: true)
-    let (offer, history) = try await (profile, receipts.items)
-    try require(history.allSatisfy { $0.accountId == accountID })
+    async let receipts: Receipts? = unlessRefused {
+      try await unlessNew(Receipts(items: [])) {
+        try await read(["v1", "vpn", "receipts"], isSigned: true)
+      }
+    }
+    let (offer, history) = try await (profile, receipts?.items)
+    try require((history ?? []).allSatisfy { $0.accountId == accountID })
     return VPNOverview(
       isAvailable: offer.available, relay: offer.relayEndpoint,
       exitClasses: offer.supportedExitClasses, lease: offer.leaseSecs,
       dnsServers: offer.dnsServers,
-      receipts: history.map {
+      receipts: history?.map {
         .init(
           id: $0.sessionId, connectedAt: Date(milliseconds: $0.connectedAtMs),
           duration: Double($0.durationMs) / 1000, bytesIn: $0.bytesIn, bytesOut: $0.bytesOut

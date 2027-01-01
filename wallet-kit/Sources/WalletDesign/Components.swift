@@ -403,8 +403,7 @@ public struct Field<Content: View>: View {
         .padding(.vertical, isBoxed ? 6 : 0)
         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
         .background { if isBoxed { box } }
-        .accessibilityLabel(label)
-        .accessibilityHint(error ?? help ?? "")
+        .modifier(FieldName(label: label, hint: error ?? help ?? "", isGroup: !isBoxed))
       if let note = error ?? help {
         Text(note)
           .type(WalletType.body.with(size: 13), error == nil ? WalletColor.textMuted : Tone.danger.color)
@@ -417,6 +416,22 @@ public struct Field<Content: View>: View {
     let shape = RoundedRectangle(cornerRadius: WalletRadius.control, style: .continuous)
     return shape.fill(WalletColor.surfaceInset)
       .overlay { shape.strokeBorder(error == nil ? WalletColor.borderStrong : WalletColor.danger) }
+  }
+}
+
+/// What a screen reader calls a field. A control with several choices is a named group,
+/// so that each choice keeps its own name.
+private struct FieldName: ViewModifier {
+  let label: String
+  let hint: String
+  let isGroup: Bool
+
+  func body(content: Content) -> some View {
+    if isGroup {
+      content.accessibilityElement(children: .contain).accessibilityLabel(label).accessibilityHint(hint)
+    } else {
+      content.accessibilityLabel(label).accessibilityHint(hint)
+    }
   }
 }
 

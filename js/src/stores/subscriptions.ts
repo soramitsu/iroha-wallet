@@ -32,8 +32,6 @@ type SubscriptionState = {
   plansLoading: boolean;
   records: SubscriptionListItemView[];
   plans: SubscriptionPlanListItemView[];
-  total: number;
-  planTotal: number;
   error: string;
   recordsError: string;
   plansError: string;
@@ -80,8 +78,6 @@ const defaultState = (): SubscriptionState => ({
   plansLoading: false,
   records: [],
   plans: [],
-  total: 0,
-  planTotal: 0,
   error: "",
   recordsError: "",
   plansError: "",
@@ -240,34 +236,25 @@ const assertSuccessfulSubscriptionResult = (
 };
 
 const SUBSCRIPTION_PAGE_SIZE = 100;
+const SUBSCRIPTION_MAX_PAGES = 100;
 
 const loadSubscriptionPages = async <Item>(
   label: string,
-  fetchPage: (params: { limit: number; offset: number }) => Promise<{
+  fetchPage: (params: { limit: number; cursor?: string }) => Promise<{
     items: Item[];
-    total: number;
+    nextCursor: string | null;
   }>,
   idOf: (item: Item) => string,
-) => {
+): Promise<Item[]> => {
   const items: Item[] = [];
   const seen = new Set<string>();
-  let expectedTotal: number | null = null;
-  while (expectedTotal === null || items.length < expectedTotal) {
+  const cursors = new Set<string>();
+  let cursor: string | undefined;
+  for (let count = 0; count < SUBSCRIPTION_MAX_PAGES; count += 1) {
     const page = await fetchPage({
       limit: SUBSCRIPTION_PAGE_SIZE,
-      offset: items.length,
+      ...(cursor === undefined ? {} : { cursor }),
     });
-    if (
-      !Number.isSafeInteger(page.total) ||
-      page.total < 0 ||
-      (expectedTotal !== null && page.total !== expectedTotal)
-    ) {
-      throw new Error(`${label} pagination returned an invalid total.`);
-    }
-    expectedTotal ??= page.total;
-    if (page.items.length === 0 && items.length < expectedTotal) {
-      throw new Error(`${label} pagination ended before its declared total.`);
-    }
     for (const item of page.items) {
       const id = idOf(item);
       if (seen.has(id)) {
@@ -276,11 +263,15 @@ const loadSubscriptionPages = async <Item>(
       seen.add(id);
       items.push(item);
     }
-    if (items.length > expectedTotal) {
-      throw new Error(`${label} pagination exceeded its declared total.`);
+    // A page may be short, or even empty, before the last one.
+    if (page.nextCursor === null) return items;
+    if (cursors.has(page.nextCursor)) {
+      throw new Error(`${label} pagination returned a repeated cursor.`);
     }
+    cursors.add(page.nextCursor);
+    cursor = page.nextCursor;
   }
-  return { items, total: expectedTotal };
+  throw new Error(`${label} pagination did not end.`);
 };
 
 const loadAllSubscriptionRecords = (context: SubscriptionDataContext) =>
@@ -334,8 +325,6 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       this.plansLoading = false;
       this.records = [];
       this.plans = [];
-      this.total = 0;
-      this.planTotal = 0;
       this.error = "";
       this.recordsError = "";
       this.plansError = "";
@@ -425,15 +414,14 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       };
       const refreshRecords = async () => {
         try {
-          const response = context.accountId
+          const records = context.accountId
             ? await loadAllSubscriptionRecords(context)
-            : { items: [], total: 0 };
+            : [];
           if (!ownsRequest()) return;
-          this.records = response.items;
-          this.total = response.total;
+          this.records = records;
           this.recordsGeneration = requestGeneration;
           const store = toRaw(this);
-          for (const record of response.items) {
+          for (const record of records) {
             subscriptionRecordOwnership.set(toRaw(record), {
               store,
               contextGeneration,
@@ -443,7 +431,6 @@ export const useSubscriptionStore = defineStore("subscriptions", {
         } catch (error) {
           if (!ownsRequest()) return;
           this.records = [];
-          this.total = 0;
           this.recordsGeneration = null;
           this.recordsError = errorMessage(error);
         } finally {
@@ -455,14 +442,12 @@ export const useSubscriptionStore = defineStore("subscriptions", {
       };
       const refreshPlans = async () => {
         try {
-          const response = await loadAllSubscriptionPlans(context);
+          const plans = await loadAllSubscriptionPlans(context);
           if (!ownsRequest()) return;
-          this.plans = response.items;
-          this.planTotal = response.total;
+          this.plans = plans;
         } catch (error) {
           if (!ownsRequest()) return;
           this.plans = [];
-          this.planTotal = 0;
           this.plansError = errorMessage(error);
         } finally {
           if (ownsRequest()) {

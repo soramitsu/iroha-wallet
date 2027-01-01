@@ -58,6 +58,9 @@ class SavedStateTest {
         assertEquals(WalletError.Offline, java.net.UnknownHostException("host").asWalletError())
         assertEquals(WalletError.NotSecured, javax.net.ssl.SSLHandshakeException("refused").asWalletError())
         assertEquals(WalletError.NotSecured, javax.net.ssl.SSLPeerUnverifiedException("other host").asWalletError())
+        // The first address refused the handshake and the second did not answer.
+        val second = java.net.ConnectException().apply { addSuppressed(javax.net.ssl.SSLHandshakeException("refused")) }
+        assertEquals(WalletError.NotSecured, second.asWalletError())
         // A connection that was secure and then broke.
         assertEquals(WalletError.Offline, javax.net.ssl.SSLException("reset").asWalletError())
     }

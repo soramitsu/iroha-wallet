@@ -247,7 +247,8 @@ extension SampleData {
     counts: .init(
       accounts: 18_204, assets: 312, domains: 27, peers: 21, accepted: 904_112, rejected: 1_380
     ),
-    xorHolders: 9_841, xorSupply: amount("120500300.25")
+    xorHolders: 9_841, xorSupply: amount("120500300.25"),
+    lanes: [.init(id: 0, name: "nexus", isPublic: true)]
   )
 
   static let lease = LeasePool(

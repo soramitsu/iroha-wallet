@@ -10,8 +10,22 @@
     </AppButton>
   </RouteHeaderAction>
 
-  <div class="explore-layout">
+  <NewAccountCard
+    v-if="newAccount"
+    class="explore-new-account"
+    data-testid="explore-new-account"
+    :detail="
+      t(
+        'Share this address with the sender. Make sure they use the same network.',
+      )
+    "
+    :checking="loading"
+    @check="refresh"
+  />
+
+  <div class="explore-layout" :class="{ 'explore-layout-single': newAccount }">
     <section
+      v-if="!newAccount"
       class="card explore-metrics-card"
       :aria-busy="loading || undefined"
     >
@@ -113,6 +127,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import NewAccountCard from "@/components/civic/NewAccountCard.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
 import {
   AppButton,
@@ -126,6 +141,7 @@ import { getExplorerAccountQr, getExplorerMetrics } from "@/services/iroha";
 import { useSessionStore } from "@/stores/session";
 import { CHAIN_PRESETS } from "@/constants/chains";
 import { getPublicAccountId } from "@/utils/accountId";
+import { isAccountNotOnLedger } from "@/utils/ledgerAccount";
 import type {
   ExplorerAccountQrResponse,
   ExplorerMetricsResponse,
@@ -153,6 +169,7 @@ const metrics = ref<ExplorerMetricsResponse | null>(null);
 const accountQr = ref<ExplorerAccountQrResponse | null>(null);
 const loading = ref(false);
 const metricsError = ref(false);
+const newAccount = ref(false);
 const qrError = ref(false);
 const requestGeneration = ref(0);
 
@@ -221,6 +238,7 @@ const refresh = async () => {
     requestGeneration.value += 1;
     loading.value = false;
     resetExplorerState();
+    newAccount.value = false;
     metricsError.value = true;
     qrError.value = false;
     return;
@@ -260,6 +278,9 @@ const refresh = async () => {
     }
     metrics.value =
       metricsResult.status === "fulfilled" ? metricsResult.value : null;
+    newAccount.value =
+      metricsResult.status === "rejected" &&
+      isAccountNotOnLedger(metricsResult.reason);
     metricsError.value = metricsResult.status === "rejected" || !metrics.value;
     const qrPayload = qrResult.status === "fulfilled" ? qrResult.value : null;
     qrError.value = qrResult.status === "rejected";
@@ -311,6 +332,14 @@ watch(
   grid-template-columns: minmax(340px, 0.9fr) minmax(420px, 1.1fr);
   gap: var(--space-5);
   align-items: start;
+}
+
+.explore-layout-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.explore-new-account {
+  margin-bottom: var(--space-5);
 }
 
 .explore-metrics-card,

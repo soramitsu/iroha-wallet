@@ -53,7 +53,7 @@ class TlsTest {
                 assertEquals(host, "X25519MLKEM768", Conscrypt.getGroupName(socket))
             }
             val torii = Torii(OkHttpTransportExecutor(client), network.origin)
-            val answer = runBlocking { Answer.of(torii.read("/v1/accounts/capabilities"), "capabilities") }
+            val answer = runBlocking { Answer.of(torii.read("/v1/accounts/capabilities", timeoutMs = 60_000), "capabilities") }
             assertEquals(host, network.addressPrefix.toLong(), answer.long("network_prefix"))
         }
     }
@@ -63,8 +63,8 @@ class TlsTest {
         val server = selfSignedServer()
         val side = thread { runCatching { server.accept().use { (it as SSLSocket).startHandshake() } } }
         val torii = Torii(OkHttpTransportExecutor(client), "https://localhost:${server.localPort}")
-        val refused = assertThrows(WalletException::class.java) { runBlocking { torii.read("/") } }
-        assertEquals(WalletError.NotSecured, refused.error)
+        val refused = assertThrows(WalletException::class.java) { runBlocking { torii.read("/", timeoutMs = 60_000) } }
+        assertEquals(refused.stackTraceToString(), WalletError.NotSecured, refused.error)
         server.close()
         side.join(5_000)
     }
@@ -106,7 +106,7 @@ class TlsTest {
         }
         val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, CharArray(0)) }
         val tls = SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
-        return tls.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()) as SSLServerSocket
+        return tls.serverSocketFactory.createServerSocket(0, 1, InetAddress.getByName("localhost")) as SSLServerSocket
     }
 
     private companion object {

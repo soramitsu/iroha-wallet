@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -230,7 +232,11 @@ private fun Shell(screen: Screen, bip39: Bip39) {
                         }
                     }
                 }
-                if (!isWide) BottomBar(navigator, isEnabled = !isActing)
+                // While somebody types, the page ends above the keyboard and shows the field.
+                val keyboard = WindowInsets.ime
+                val density = LocalDensity.current
+                val isTyping by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+                if (!isWide && !isTyping) BottomBar(navigator, isEnabled = !isActing)
             }
         }
     }
@@ -267,9 +273,9 @@ fun Page(
         Modifier
             .fillMaxSize()
             .statusBand(WindowInsets.statusBars, WalletColor.background.color)
+            .windowInsetsPadding(WindowInsets.ime)
             .verticalScroll(rememberScrollState())
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .windowInsetsPadding(WindowInsets.ime),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

@@ -4,6 +4,7 @@ import {
   emptyUntilRegistered,
   isAccountNotRegistered,
   isAccountNotRegisteredResponse,
+  namingNewAccount,
 } from "../electron/ledgerAccount";
 import { toUserFacingErrorMessage } from "@/utils/errorMessage";
 import {
@@ -37,6 +38,21 @@ describe("an account the ledger does not hold yet", () => {
         throw new Error("canonical_account_not_registered");
       }),
     ).rejects.toThrow();
+  });
+
+  it("keeps its name on the way to the page", async () => {
+    const refusal = (status: number, code: string) => async () => {
+      throw new ToriiHttpError({ status, code } as never);
+    };
+    const named = await namingNewAccount(
+      refusal(401, "canonical_account_not_registered"),
+    ).catch((error: unknown) => error);
+    expect(isAccountNotOnLedger(named)).toBe(true);
+    const other = await namingNewAccount(
+      refusal(401, "canonical_authentication_invalid"),
+    ).catch((error: unknown) => error);
+    expect(other).toBeInstanceOf(ToriiHttpError);
+    await expect(namingNewAccount(async () => 7)).resolves.toBe(7);
   });
 
   it("is told in plain words, without a code", () => {

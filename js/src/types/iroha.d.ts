@@ -197,6 +197,8 @@ export interface NetworkStatsResponse {
   governance: NetworkGovernanceStats;
   warnings: string[];
   partial: boolean;
+  /** The explorer answers only accounts that the ledger holds. */
+  accountNotOnLedger: boolean;
 }
 
 /** What a payee asks for. Nothing in it is signed, so the payer reviews all of it. */
@@ -582,7 +584,11 @@ export interface SubscriptionPageInput {
   toriiUrl: string;
   provider?: string;
   limit?: number;
-  offset?: number;
+  cursor?: string;
+}
+
+export interface SubscriptionPlanPageInput extends SubscriptionPageInput {
+  planId?: string;
 }
 
 export interface SubscriptionListInput extends SubscriptionPageInput {
@@ -626,7 +632,7 @@ export interface SubscriptionPlanListItemView {
 
 export interface SubscriptionPlanListResponseView {
   items: SubscriptionPlanListItemView[];
-  total: number;
+  nextCursor: string | null;
 }
 
 export interface SubscriptionListItemView {
@@ -638,7 +644,7 @@ export interface SubscriptionListItemView {
 
 export interface SubscriptionListResponseView {
   items: SubscriptionListItemView[];
-  total: number;
+  nextCursor: string | null;
 }
 
 export type SubscriptionMutationActionView =
@@ -1045,7 +1051,7 @@ export interface IrohaBridge
     assetHoldingId?: string;
   }): Promise<PublicLaneRewardsResponseView>;
   listSubscriptionPlans(
-    input: SubscriptionPageInput,
+    input: SubscriptionPlanPageInput,
   ): Promise<SubscriptionPlanListResponseView>;
   listSubscriptions(
     input: SubscriptionListInput,

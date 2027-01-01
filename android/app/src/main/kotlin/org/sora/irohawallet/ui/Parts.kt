@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +64,7 @@ import org.sora.irohawallet.design.Tone
 import org.sora.irohawallet.design.WalletButton
 import org.sora.irohawallet.design.WalletField
 import org.sora.irohawallet.design.generated.WalletColor
+import org.sora.irohawallet.design.generated.WalletFeature
 import org.sora.irohawallet.design.generated.WalletIcon
 import org.sora.irohawallet.design.generated.WalletSpace
 import org.sora.irohawallet.design.generated.WalletType
@@ -85,21 +87,18 @@ fun Fact(label: String, value: String, modifier: Modifier = Modifier, isId: Bool
     }
 }
 
-/** A short label with its value at the far end, for lists of numbers. */
+/** A short label with its value at the far end, for lists of numbers. A long value goes below. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FactRow(label: String, value: String, modifier: Modifier = Modifier) {
-    Row(
+    FlowRow(
         modifier.fillMaxWidth().heightIn(min = 28.dp),
-        horizontalArrangement = Arrangement.spacedBy(WalletSpace.x4),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        BodyText(label, Modifier.weight(1f), color = WalletColor.textMuted.color)
-        Text(
-            value,
-            color = WalletColor.textStrong.color,
-            style = WalletType.strong.figures,
-            textAlign = TextAlign.End,
-        )
+        BodyText(label, Modifier.padding(end = WalletSpace.x4), color = WalletColor.textMuted.color)
+        Text(value, color = WalletColor.textStrong.color, style = WalletType.strong.figures)
     }
 }
 
@@ -128,33 +127,49 @@ fun LoadingRow(text: String = t("Loading…")) {
     }
 }
 
+/** Says that a list is empty. [icon] is for a card that holds nothing else, [action] for the way out of it. */
 @Composable
-fun EmptyNote(title: String, detail: String? = null) {
+fun EmptyNote(title: String, detail: String? = null, icon: WalletIcon? = null, action: (@Composable () -> Unit)? = null) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = WalletSpace.x4),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(WalletSpace.x1),
+        verticalArrangement = Arrangement.spacedBy(if (icon == null) WalletSpace.x1 else WalletSpace.x2),
     ) {
+        if (icon != null) {
+            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(WalletColor.accentSoft.color).padding(14.dp)) {
+                LineIcon(icon, WalletColor.accentStrong.color, size = 24.dp)
+            }
+        }
         Text(title, color = WalletColor.textStrong.color, style = WalletType.strong.text, textAlign = TextAlign.Center)
         if (detail != null) {
             Text(detail, color = WalletColor.textMuted.color, style = WalletType.body.text, textAlign = TextAlign.Center)
         }
+        action?.invoke()
     }
 }
 
 @Composable
 fun ErrorNotice(error: WalletError, title: String? = null, onRetry: (() -> Unit)? = null) {
-    val isNewAccount = error == WalletError.AccountNotOnLedger
     Notice(
-        title = when {
-            isNewAccount -> t("Your account is not on this network yet")
-            title != null -> title
-            else -> t("This part is not here because it could not be loaded.")
-        },
+        title = title ?: t("This part is not here because it could not be loaded."),
         body = errorText(error),
-        tone = if (isNewAccount) Tone.Neutral else Tone.Danger,
+        tone = Tone.Danger,
         action = onRetry?.let { { WalletButton(t("Try again"), it, kind = ButtonKind.Ghost) } },
     )
+}
+
+/** Why a read of this account brought nothing. An account without funds is shown the way to its first ones. */
+@Composable
+fun Screen.ReadProblem(error: WalletError, title: String? = null, onRetry: (() -> Unit)? = null) {
+    if (error != WalletError.AccountNotOnLedger) return ErrorNotice(error, title, onRetry)
+    Notice(t("Your account is not on this network yet"), errorText(error), Tone.Neutral) {
+        WalletButton(
+            t("Receive funds"),
+            { navigator.select(Place.Feature(WalletFeature.Receive)) },
+            kind = ButtonKind.Secondary,
+            icon = WalletIcon.Receive,
+        )
+    }
 }
 
 /** Shows one read: a spinner at first, then the value, with any later failure above it. */
@@ -163,7 +178,7 @@ fun <T> Screen.Loaded(model: LoadModel<T>, content: @Composable ColumnScope.(T) 
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(model) { model.refreshIfStale(actions.lastWriteAtMs) }
     Column(verticalArrangement = Arrangement.spacedBy(WalletSpace.x4)) {
-        state.error?.let { ErrorNotice(it, onRetry = model::refresh) }
+        state.error?.let { ReadProblem(it, onRetry = model::refresh) }
         val value = state.value
         if (value != null) content(value) else if (state.isLoading) Panel { LoadingRow() }
     }

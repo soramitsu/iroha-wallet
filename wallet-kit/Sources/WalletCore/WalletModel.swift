@@ -197,7 +197,8 @@ public final class WalletModel {
   }
 
   public func balance(of assetID: String) -> TokenAmount? {
-    holdings.value?.first { $0.assetID == assetID && $0.dataspace == nil }?.quantity
+    guard let holdings = holdings.value else { return nil }
+    return holdings.first { $0.assetID == assetID && $0.dataspace == nil }?.quantity ?? .zero
   }
 
   // MARK: Payments without evidence yet

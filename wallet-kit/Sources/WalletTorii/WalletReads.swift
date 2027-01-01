@@ -33,10 +33,25 @@ extension ToriiReader {
   }
 
   /// An account that the ledger does not hold yet owns nothing and did nothing.
-  private func unlessNew<Value>(_ nothing: Value, _ read: () async throws -> Value) async throws
-    -> Value
-  {
+  func unlessNew<Value>(_ nothing: Value, _ read: () async throws -> Value) async throws -> Value {
     do { return try await read() } catch WalletError.accountNotOnLedger { return nothing }
+  }
+
+  /// Nil when the ledger keeps this from the account, which must not hide the rest.
+  func unlessRefused<Value>(_ read: () async throws -> Value) async throws -> Value? {
+    do { return try await read() } catch WalletError.server, WalletError.permissionRequired {
+      return nil
+    }
+  }
+
+  /// The value, or why the ledger keeps it from this account, which must not hide the rest.
+  func unlessKept<Value>(_ read: () async throws -> Value) async throws -> (Value?, WalletError?) {
+    do { return (try await read(), nil) } catch let error as WalletError {
+      switch error {
+      case .server, .permissionRequired, .accountNotOnLedger: return (nil, error)
+      default: throw error
+      }
+    }
   }
 
   private func dataspace(in scope: String) throws -> Int? {

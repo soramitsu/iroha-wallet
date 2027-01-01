@@ -75,6 +75,31 @@ class PublicTest {
     }
 
     @Test
+    fun `a dataspace ID may use all 64 bits`() {
+        fun lanes(vararg rows: String) = Public.lanes(Json.parse("""{"version":1,"lanes":[${rows.joinToString(",")}]}"""))
+        fun row(id: Int, dataspace: String, visibility: String = "public") =
+            """{"id":$id,"alias":"lane$id","dataspace_id":$dataspace,"visibility":"$visibility"}"""
+
+        // What TAIRA answered on January 1, 2027.
+        val live = lanes(row(0, "0"), row(3, "9884542487407331249", "restricted"), row(5, "3023328293465740382"))
+        assertEquals(listOf(0UL, 9_884_542_487_407_331_249UL, 3_023_328_293_465_740_382UL), live.map { it.dataspaceId })
+        assertEquals(0L, Public.stakingLane(live)?.id)
+
+        val unordered = lanes(row(0, "0", "restricted"), row(3, "18446744073709551615"), row(5, "7"), row(6, "7"))
+        assertEquals("the first dataspace wins over the first lane", 5L, Public.stakingLane(unordered)?.id)
+        assertNull(Public.stakingLane(lanes(row(0, "0", "restricted"))))
+        listOf("18446744073709551616", "-1", "1.5", "1e3", "null", "\"7\"").forEach { refuses { lanes(row(0, it)) } }
+    }
+
+    @Test
+    fun `a number too large for a height is an invalid answer`() {
+        listOf("9223372036854775808", "1.5", "-1", "1e99999999999").forEach { height ->
+            refuses { Answer.of(Json.parse("""{"height":$height}"""), "block").long("height") }
+        }
+        assertEquals(Long.MAX_VALUE, Answer.of(Json.parse("""{"height":${Long.MAX_VALUE}}"""), "block").long("height"))
+    }
+
+    @Test
     fun `statistics are read as the explorer writes them`() {
         val metrics = Json.parse(
             """{"peers":4,"domains":6,"accounts":128,"assets":19,"transactions_accepted":9007199254740993,"transactions_rejected":3,""" +

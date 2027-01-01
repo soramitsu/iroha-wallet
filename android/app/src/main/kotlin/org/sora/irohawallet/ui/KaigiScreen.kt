@@ -62,7 +62,7 @@ fun KaigiScreen(screen: Screen) {
     val model = screen.meetings
     val state by model.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(WalletSpace.x4)) {
-        state.error?.let { ErrorNotice(it, t("Connection error")) }
+        state.error?.let { screen.ReadProblem(it, t("Connection error")) }
         when (val step = state.step) {
             Step.Idle -> {
                 var link by rememberSaveable { mutableStateOf("") }

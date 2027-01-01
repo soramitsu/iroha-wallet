@@ -1,6 +1,7 @@
 package org.sora.irohawallet
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
@@ -19,6 +20,16 @@ import org.sora.irohawallet.ui.WalletApp
 
 class MainActivity : ComponentActivity() {
     private lateinit var options: LaunchOptions
+    private var isDark: Boolean? = null
+
+    /**
+     * The bars follow the theme chosen in the app, not only the system's. The activity library
+     * keeps the first style it gets and applies it again whenever the configuration changes, so
+     * this one style looks up the theme each time.
+     */
+    private val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { resources ->
+        isDark ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+    }
 
     private val app: AppModel by viewModels {
         viewModelFactory {
@@ -32,7 +43,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(bars, bars)
         options = AppEnvironment.launchOptions(intent)
         val bip39 = Bip39.fromAssets(this)
         val isStill = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -40,10 +51,9 @@ class MainActivity : ComponentActivity() {
         val isRepeated = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!isRepeated) takeLink(intent)
         setContent {
-            WalletApp(app, bip39, options, isStill) { isDark ->
-                // The bars follow the theme chosen in the app, not only the system's.
-                val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { isDark }
-                enableEdgeToEdge(style, style)
+            WalletApp(app, bip39, options, isStill) {
+                isDark = it
+                enableEdgeToEdge(bars, bars)
             }
         }
     }

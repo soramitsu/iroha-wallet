@@ -41,8 +41,8 @@ import kotlin.coroutines.resume
 class WebCallTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext.applicationContext
-    private val host = WebCall(context)
-    private val guest = WebCall(context)
+    private val host = WebCall(context, BUSY_MS)
+    private val guest = WebCall(context, BUSY_MS)
     private val scope = CoroutineScope(Dispatchers.Main)
     private lateinit var activity: Activity
 
@@ -51,8 +51,16 @@ class WebCallTest {
         listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA).forEach {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it)
         }
-        activity = instrumentation.startActivitySync(start)
+        activity = window()
+        awaitScreen()
         listOf(host, guest).forEach(::show)
+    }
+
+    /** The first picture of a window can come minutes after the window. A call starts from a window that is there. */
+    private fun awaitScreen() = runBlocking {
+        withTimeout(WINDOW_MS) {
+            while (!withContext(Dispatchers.Main) { activity.hasWindowFocus() }) delay(200)
+        }
     }
 
     @After
@@ -61,6 +69,14 @@ class WebCallTest {
         guest.close()
         scope.cancel()
         activity.finish()
+    }
+
+    /** startActivitySync gives up after 45 seconds, which an emulator on a busy computer can exceed. */
+    private fun window(): Activity {
+        val opened = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+        context.startActivity(start)
+        return checkNotNull(instrumentation.waitForMonitorWithTimeout(opened, WINDOW_MS)) { "the window did not open" }
+            .also { instrumentation.removeMonitor(opened) }
     }
 
     private val start
@@ -75,7 +91,8 @@ class WebCallTest {
         }
     }
 
-    private suspend fun WebCall.becomes(accepts: (MediaState) -> Boolean) = withTimeout(TIMEOUT_MS) { state.first(accepts) }
+    private suspend fun WebCall.becomes(limitMs: Long = BUSY_MS, accepts: (MediaState) -> Boolean) =
+        withTimeout(limitMs) { state.first(accepts) }
 
     private suspend fun connect() {
         host.accept(guest.answer(host.offer()))
@@ -99,7 +116,7 @@ class WebCallTest {
         assertEquals(MediaState(), host.state.value)
         assertNull(host.view.value)
         // The other side learns it from the farewell, not from a timeout of half a minute.
-        guest.becomes { it.connection != CallConnection.Connected }
+        guest.becomes(FAREWELL_MS) { it.connection != CallConnection.Connected }
         Unit
     }
 
@@ -135,14 +152,14 @@ class WebCallTest {
         guest.becomes { it.hasRemoteVideo }
         val page = host.view.value as WebView
         instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-        withTimeout(TIMEOUT_MS) { while (page.run("document.visibilityState") != "\"hidden\"") delay(200) }
+        withTimeout(BUSY_MS) { while (page.run("document.visibilityState") != "\"hidden\"") delay(200) }
         host.camera(false)
         guest.becomes { !it.hasRemoteVideo }
         delay(5_000)
         for (side in listOf(host, guest)) assertEquals(CallConnection.Connected, side.state.value.connection)
         host.microphone(false)
         context.startActivity(start)
-        withTimeout(TIMEOUT_MS) { while (page.run("document.visibilityState") != "\"visible\"") delay(200) }
+        withTimeout(BUSY_MS) { while (page.run("document.visibilityState") != "\"visible\"") delay(200) }
         host.camera(true)
         guest.becomes { it.hasRemoteVideo }
         assertEquals(CallConnection.Connected, host.state.value.connection)
@@ -179,6 +196,10 @@ class WebCallTest {
     }
 
     private companion object {
-        const val TIMEOUT_MS = 30_000L
+        const val FAREWELL_MS = 20_000L
+
+        // An emulator on a busy computer needs much longer than a phone. The app's own limit stays.
+        const val BUSY_MS = 150_000L
+        const val WINDOW_MS = 300_000L
     }
 }

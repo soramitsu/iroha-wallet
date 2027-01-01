@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
 import ExploreView from "@/views/ExploreView.vue";
 import {
   MINAMOTO_CHAIN_PRESET,
@@ -11,11 +12,19 @@ import {
 } from "@/constants/chains";
 import { TAIRA_CHAIN_PRESET, TAIRA_NETWORK_ID } from "./helpers/inspectedTaira";
 import { SESSION_STORAGE_KEY, useSessionStore } from "@/stores/session";
+import { translate } from "@/i18n/messages";
+import { accountNotOnLedgerError } from "@/utils/ledgerAccount";
 
 const getExplorerMetricsMock = vi.fn();
 const getExplorerAccountQrMock = vi.fn();
 const ALICE_ACCOUNT_ID =
   "testQｺ6cﾌn8ﾋjagKｼヱﾄｸEﾒﾍCaｳ4ﾕiX9dﾆhiﾗcﾏn4CxKcnP7ﾋ8ﾚｻ9ｵtｿﾅｸYﾏtK1ｼEDA664";
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: "/:page*", component: { template: "<div />" } }],
+});
+
+const t = (key: string) => translate("en-US", key);
 const sessionSnapshot = () =>
   JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) ?? "{}");
 
@@ -96,7 +105,7 @@ describe("ExploreView", () => {
     });
     return mount(ExploreView, {
       global: {
-        plugins: [pinia],
+        plugins: [pinia, router],
       },
     });
   };
@@ -219,7 +228,7 @@ describe("ExploreView", () => {
 
     mount(ExploreView, {
       global: {
-        plugins: [pinia],
+        plugins: [pinia, router],
       },
     });
     await flushPromises();
@@ -252,6 +261,22 @@ describe("ExploreView", () => {
     expect(wrapper.text()).toContain(
       "No QR yet. Connect to Torii and choose a wallet.",
     );
+  });
+
+  it("shows a new account the way to its first funds instead of a fault", async () => {
+    getExplorerMetricsMock.mockRejectedValueOnce(accountNotOnLedgerError());
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="explore-new-account"]').text()).toContain(
+      t("Your account is not on this network yet"),
+    );
+    expect(wrapper.text()).not.toContain(
+      t("Metrics unavailable. Check Torii status."),
+    );
+    // The account's own QR needs no place on the ledger.
+    expect(wrapper.find(".explore-qr-card").exists()).toBe(true);
   });
 
   it("keeps the route stable when the explorer bridge throws synchronously", async () => {

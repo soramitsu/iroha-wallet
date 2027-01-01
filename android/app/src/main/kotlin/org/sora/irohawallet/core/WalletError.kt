@@ -76,10 +76,12 @@ class WalletException(val error: WalletError, cause: Throwable? = null) :
 
 /**
  * No agreement on the encryption, or a certificate that does not prove the server. A connection
- * that breaks later is an ordinary loss of connection.
+ * that breaks later is an ordinary loss of connection. When a server has more addresses, OkHttp
+ * reports the last one and keeps the refusals before it as suppressed.
  */
 val Throwable.isRefusedHandshake: Boolean
-    get() = this is javax.net.ssl.SSLHandshakeException || this is javax.net.ssl.SSLPeerUnverifiedException
+    get() = this is javax.net.ssl.SSLHandshakeException || this is javax.net.ssl.SSLPeerUnverifiedException ||
+        suppressed.any { it.isRefusedHandshake }
 
 fun Throwable.asWalletError(): WalletError = when {
     this is WalletException -> error

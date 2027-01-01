@@ -103,7 +103,7 @@ private struct WalletContent: View {
 
   /// A loaded wallet without XOR holds zero; an unread one holds nobody knows what.
   private var balance: TokenAmount? {
-    model.balance(of: AssetID.xor) ?? (model.holdings.value == nil ? nil : .zero)
+    model.balance(of: AssetID.xor)
   }
 
   @ViewBuilder private func actions(fills: Bool) -> some View {

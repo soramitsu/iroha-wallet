@@ -47,7 +47,7 @@
             <span class="kv-value">{{
               subscriptions.plansError
                 ? t("Unavailable")
-                : subscriptions.planTotal
+                : subscriptions.plans.length
             }}</span>
           </div>
         </div>
@@ -278,7 +278,7 @@
           {{
             subscriptions.recordsError
               ? t("Unavailable")
-              : t("{count} total", { count: subscriptions.total })
+              : t("{count} total", { count: subscriptions.records.length })
           }}
         </span>
       </header>

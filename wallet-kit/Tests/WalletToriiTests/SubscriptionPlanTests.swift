@@ -69,7 +69,9 @@ struct SubscriptionPlanTests {
   // MARK: A new subscription
 
   private static func plans(_ plan: JSONValue) -> String {
-    text(["items": [["plan_id": .string(planID), "plan": plan]], "has_more": .bool(false)])
+    guard case .object(var row) = plan else { return "" }
+    row["id"] = .string(planID)
+    return text(["items": [.object(row)], "next_cursor": .null])
   }
 
   private static func creation(_ plan: JSONValue, charge: UInt64 = start) -> JSONValue {
@@ -117,7 +119,7 @@ struct SubscriptionPlanTests {
     async throws -> ActionPlan
   {
     let server = FakeServer([
-      "/v1/subscriptions/plans?limit=100&offset=0&count_mode=exact": [
+      "/v1/subscriptions/plans?filter=id = \"\(Self.planID)\"&limit=100": [
         Self.plans(plan), Self.plans(plansAfter ?? plan),
       ],
       "/v1/subscriptions": [Self.text(draft)],

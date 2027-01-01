@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
 import StatsView from "@/views/StatsView.vue";
 import { useSessionStore } from "@/stores/session";
 import { translate } from "@/i18n/messages";
@@ -15,6 +16,11 @@ vi.mock("@/services/iroha", async () => ({
   ...(await import("./helpers/accountAddressBridge")).accountAddressBridge,
   getNetworkStats: (input: unknown) => getNetworkStatsMock(input),
 }));
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [{ path: "/:page*", component: { template: "<div />" } }],
+});
 
 const t = (key: string, params?: Record<string, string | number>) =>
   translate("en-US", key, params);
@@ -112,8 +118,9 @@ const statsResponse = () => ({
     dataspaceCount: 1,
     validatorCount: 2,
   },
-  warnings: [],
+  warnings: [] as string[],
   partial: false,
+  accountNotOnLedger: false,
 });
 
 describe("StatsView", () => {
@@ -150,7 +157,7 @@ describe("StatsView", () => {
     });
     return mount(StatsView, {
       global: {
-        plugins: [pinia],
+        plugins: [pinia, router],
       },
     });
   };
@@ -224,6 +231,50 @@ describe("StatsView", () => {
     expect(alert.text()).toContain("Torii timed out");
     expect(wrapper.get(".stats-supply-line strong").text()).toBe(t("—"));
     expect(wrapper.findAll(".ui-alert")).toHaveLength(1);
+  });
+
+  it("names the missing parts in the reader's language", async () => {
+    getNetworkStatsMock.mockResolvedValueOnce({
+      ...statsResponse(),
+      supply: null,
+      econometrics: null,
+      warnings: ["XOR supply snapshot is unavailable."],
+      partial: true,
+    });
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    const alert = wrapper.get('[data-testid="stats-readiness-alert"]');
+    expect(alert.text()).toContain(
+      `${t("Unavailable")}: ${t("XOR supply")} · ${t("Velocity and issuance")}`,
+    );
+    expect(alert.text()).not.toContain("snapshot is unavailable");
+  });
+
+  it("shows a new account the way to its first funds instead of a fault", async () => {
+    getNetworkStatsMock.mockResolvedValueOnce({
+      ...statsResponse(),
+      explorer: null,
+      supply: null,
+      econometrics: null,
+      warnings: ["Explorer metrics are unavailable."],
+      partial: true,
+      accountNotOnLedger: true,
+    });
+
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="stats-new-account"]').text()).toContain(
+      t("Your account is not on this network yet"),
+    );
+    expect(wrapper.find('[data-testid="new-account-receive"]').exists()).toBe(
+      true,
+    );
+    expect(wrapper.find('[data-testid="stats-readiness-alert"]').exists()).toBe(
+      false,
+    );
   });
 
   it("keeps consensus, flow, and distribution collapsed until requested", async () => {

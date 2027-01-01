@@ -88,13 +88,19 @@ fun WalletButton(
     val shape = RoundedCornerShape(if (onStage) STAGE_BUTTON_RADIUS else WalletRadius.control)
     val active = enabled && !busy
     val glow = WalletGradient.accent.stops(LocalDarkTheme.current).first()
-    val textColor = when (kind) {
-        ButtonKind.Primary -> WalletColor.textOnAccent.color
-        ButtonKind.Secondary -> WalletColor.textStrong.color
-        ButtonKind.Ghost -> WalletColor.textMuted.color
+    val textColor = when {
+        !enabled -> WalletColor.textMuted.color
+        kind == ButtonKind.Primary -> WalletColor.textOnAccent.color
+        kind == ButtonKind.Secondary -> WalletColor.textStrong.color
+        else -> WalletColor.textMuted.color
     }
+    // A button that cannot be pressed is quiet, but solid: the waves of the dawn never show through its label.
+    val quiet = Modifier
+        .clip(shape)
+        .background(WalletColor.surfaceSoft.color)
+        .border(1.dp, WalletColor.border.color, shape)
     val surface = when (kind) {
-        ButtonKind.Primary -> Modifier
+        ButtonKind.Primary -> if (!enabled) quiet else Modifier
             .then(
                 if (active) {
                     Modifier.dropShadow(shape, Shadow(radius = 18.dp, color = glow.copy(alpha = 0.32f), offset = DpOffset(0.dp, 7.dp)))
@@ -104,21 +110,14 @@ fun WalletButton(
             )
             .clip(shape)
             .background(WalletGradient.accent.brush)
-        ButtonKind.Secondary -> Modifier
+        ButtonKind.Secondary -> if (!enabled) quiet else Modifier
             .clip(shape)
             .background(WalletColor.surfaceRaised.color)
             .border(1.dp, WalletColor.border.color, shape)
-        ButtonKind.Ghost -> Modifier.clip(shape)
-    }
-    // A faded button keeps a solid ground, so the waves of the dawn never show through its label.
-    val fade = when {
-        enabled -> Modifier
-        kind == ButtonKind.Ghost -> Modifier.alpha(DISABLED_ALPHA)
-        else -> Modifier.background(WalletColor.surfaceRaised.color, shape).alpha(DISABLED_ALPHA)
+        ButtonKind.Ghost -> Modifier.clip(shape).alpha(if (enabled) 1f else DISABLED_ALPHA)
     }
     Row(
         modifier
-            .then(fade)
             .then(surface)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .defaultMinSize(TOUCH_TARGET, if (onStage) STAGE_BUTTON_HEIGHT else TOUCH_TARGET)

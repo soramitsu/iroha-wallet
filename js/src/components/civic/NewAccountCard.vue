@@ -37,7 +37,7 @@
 <script setup lang="ts">
 import CivicSteps, { type CivicStep } from "@/components/civic/CivicSteps.vue";
 import { AppButton } from "@/components/ui";
-import { useCivicContext } from "@/composables/useCivicContext";
+import { useAppI18n } from "@/composables/useAppI18n";
 
 /** A new wallet: the ledger holds no account to answer or to charge a fee to. */
 withDefaults(
@@ -52,7 +52,7 @@ withDefaults(
 );
 defineEmits<{ check: [] }>();
 
-const { t } = useCivicContext();
+const { t } = useAppI18n();
 </script>
 
 <style scoped>

@@ -16,9 +16,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.sora.irohawallet.core.NetworkStats
 import org.sora.irohawallet.core.OfflineEvidence
 import org.sora.irohawallet.core.OfflineEvidenceKind
 import org.sora.irohawallet.core.OfflineQuery
@@ -49,27 +51,9 @@ private fun Long?.shownMs(): String = this?.let { t("{value} ms", "value" to num
 @Composable
 fun StatsScreen(screen: Screen) =
     screen.Loaded(screen.load("stats") { screen.service.stats(screen.session) }) { stats ->
-        Panel {
-            HeadingText(t("Latest block"))
-            Figures(
-                t("Block height") to stats.blockHeight.shown(),
-                t("Finalized height") to stats.finalizedHeight.shown(),
-            )
-            stats.lastBlockAtMs?.let { FactRow(t("Last block"), ageText(it)) }
-            FactRow(t("Avg Block Time"), stats.blockTimeMs.shownMs())
-            FactRow(t("Avg Commit Time"), stats.commitTimeMs.shownMs())
-        }
-        Panel {
-            HeadingText(t("Explorer Metrics"))
-            FactRow(t("Accounts"), stats.accounts.shown())
-            FactRow(t("Assets"), stats.assets.shown())
-            FactRow(t("Domains"), stats.domains.shown())
-            FactRow(t("Peers"), stats.peers.shown())
-            FactRow(t("Accepted transactions"), stats.accepted.shown())
-            FactRow(t("Rejected transactions"), stats.rejected.shown())
-            stats.supply?.let { FactRow(t("XOR supply"), it.shown().text) }
-            stats.holders?.let { FactRow(t("Holders"), numberText(it)) }
-        }
+        // The explorer answers only accounts that the ledger holds. The lanes are public.
+        val refusal = stats.refusal
+        if (refusal != null) screen.ReadProblem(refusal) else ExplorerFigures(stats)
         if (stats.lanes.isNotEmpty()) {
             HeadingText(t("Lanes"))
             ListPanel(stats.lanes) { lane ->
@@ -80,6 +64,31 @@ fun StatsScreen(screen: Screen) =
             }
         }
     }
+
+@Composable
+private fun ExplorerFigures(stats: NetworkStats) {
+    Panel {
+        HeadingText(t("Latest block"))
+        Figures(
+            t("Block height") to stats.blockHeight.shown(),
+            t("Finalized height") to stats.finalizedHeight.shown(),
+        )
+        stats.lastBlockAtMs?.let { FactRow(t("Last block"), ageText(it)) }
+        FactRow(t("Avg Block Time"), stats.blockTimeMs.shownMs())
+        FactRow(t("Avg Commit Time"), stats.commitTimeMs.shownMs())
+    }
+    Panel {
+        HeadingText(t("Explorer Metrics"))
+        FactRow(t("Accounts"), stats.accounts.shown())
+        FactRow(t("Assets"), stats.assets.shown())
+        FactRow(t("Domains"), stats.domains.shown())
+        FactRow(t("Peers"), stats.peers.shown())
+        FactRow(t("Accepted transactions"), stats.accepted.shown())
+        FactRow(t("Rejected transactions"), stats.rejected.shown())
+        stats.supply?.let { FactRow(t("XOR supply"), it.shown().text) }
+        stats.holders?.let { FactRow(t("Holders"), numberText(it)) }
+    }
+}
 
 @Composable
 fun ExploreScreen(screen: Screen) {
@@ -116,6 +125,16 @@ fun ExploreScreen(screen: Screen) {
             }
             Fact(t("Account ID"), screen.session.accountId, isId = true)
             CopyButton(screen.session.accountId, t("Copy address"), Modifier.fillMaxWidth())
+            if (!screen.service.isSample) {
+                val browser = LocalUriHandler.current
+                WalletButton(
+                    t("Open explorer"),
+                    // A device without a browser throws, and there is nothing else to open it with.
+                    { runCatching { browser.openUri(screen.session.network.explorer) } },
+                    Modifier.fillMaxWidth(),
+                    ButtonKind.Secondary,
+                )
+            }
         }
     }
 }
@@ -229,7 +248,7 @@ fun OfflineScreen(screen: Screen) {
                 busy = isReading,
             )
         }
-        problem?.let { ErrorNotice(it) }
+        problem?.let { screen.ReadProblem(it) }
         evidence?.let {
             Panel(Modifier.heightIn(min = 80.dp)) {
                 HeadingText(t("Original record"))

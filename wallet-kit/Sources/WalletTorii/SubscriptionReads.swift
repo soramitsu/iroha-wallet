@@ -1,6 +1,7 @@
 import Foundation
 import WalletCore
 
+/// What a plan costs and when. A list row carries it beside its `id`.
 private struct PlanWire: Decodable {
   struct Billing: Decodable {
     struct Cadence: Decodable {
@@ -46,41 +47,62 @@ extension ToriiReader {
 
   private struct ListAnswer<Item: Decodable>: Decodable {
     let items: [Item]
-    let hasMore: Bool
+    let nextCursor: String?
   }
 
-  private func readList<Item: Decodable>(_ path: [String], ownedBy: String? = nil) async throws
-    -> [Item]
-  {
-    let limit = 100
-    var offset = 0
-    return try await readAll { _ in
+  /// Every row of a collection whose `field` has this value.
+  private func readList<Item: Decodable>(
+    _ path: [String], where field: String? = nil, is value: String = ""
+  ) async throws -> [Item] {
+    // Identifiers hold neither a quote nor a backslash, so the literal needs no escape.
+    try require(!value.contains { $0 == "\"" || $0 == "\\" })
+    let filter = field.map { "\($0) = \"\(value)\"" }
+    return try await readAll { cursor in
       let answer: ListAnswer<Item> = try await read(
-        path,
-        query: [
-          ("owned_by", ownedBy), ("limit", String(limit)), ("offset", String(offset)),
-          ("count_mode", "exact"),
-        ]
+        path, query: [("filter", filter), ("limit", "100"), ("cursor", cursor)]
       )
-      offset += answer.items.count
-      try require(!answer.hasMore || !answer.items.isEmpty)
-      return (answer.items, answer.hasMore ? String(offset) : nil)
+      return (answer.items, answer.nextCursor)
     }
   }
 
   private func plans() async throws -> [SubscriptionPlan] {
     struct Row: Decodable {
-      let planId: String
+      let id: String
       let plan: PlanWire
+
+      private enum CodingKeys: CodingKey { case id }
+
+      init(from decoder: any Decoder) throws {
+        id = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .id)
+        plan = try PlanWire(from: decoder)
+      }
     }
     let rows: [Row] = try await readList(["v1", "subscriptions", "plans"])
-    return try rows.map { try $0.plan.plan(id: $0.planId) }
+    return try rows.map { try $0.plan.plan(id: $0.id) }
   }
 
+  /// A list row carries the state's fields beside its `id`, and its status as plain text.
   private func owned(by accountID: String) async throws -> [Subscription] {
-    let rows: [SubscriptionWire] = try await readList(["v1", "subscriptions"], ownedBy: accountID)
-    try require(rows.allSatisfy { $0.subscription.subscriber == accountID })
-    return try rows.map { try $0.shown() }
+    struct Row: Decodable {
+      let id: String
+      let ownedBy: String
+      let planId: String
+      let provider: String
+      let status: String
+      let nextChargeMs: UInt64
+      let cancelAtPeriodEnd: Bool
+      let plan: PlanWire?
+    }
+    let rows: [Row] = try await readList(
+      ["v1", "subscriptions"], where: "owned_by", is: accountID
+    )
+    return try rows.map { row in
+      try require(row.ownedBy == accountID)
+      return try shown(
+        row.id, planID: row.planId, provider: row.provider, plan: row.plan, status: row.status,
+        nextCharge: row.nextChargeMs, endsAfterPeriod: row.cancelAtPeriodEnd
+      )
+    }
   }
 
   // MARK: Exact rows, for the checks of a draft
@@ -104,8 +126,13 @@ extension ToriiReader {
 
   /// The terms of one plan. Plans can only be listed.
   func plan(_ id: String) async throws -> JSONValue? {
-    let rows: [JSONValue] = try await readList(["v1", "subscriptions", "plans"])
-    return rows.first { $0["plan_id"] == .string(id) }?["plan"]
+    let rows: [JSONValue] = try await readList(
+      ["v1", "subscriptions", "plans"], where: "id", is: id
+    )
+    guard let row = rows.first else { return nil }
+    guard case .object(var terms) = row, rows.count == 1, terms.removeValue(forKey: "id") == .string(id)
+    else { throw WalletError.unreadableAnswer }
+    return .object(terms)
   }
 }
 
@@ -123,17 +150,25 @@ private struct SubscriptionWire: Decodable {
   let plan: PlanWire?
 
   func shown() throws -> Subscription {
-    let status = try require(Subscription.Status(rawValue: subscription.status.name))
-    return Subscription(
-      id: subscriptionId,
-      plan: try plan?.plan(id: subscription.planId)
-        ?? SubscriptionPlan(
-          id: subscription.planId, provider: subscription.provider, price: nil, assetID: nil,
-          period: nil
-        ),
-      status: status,
-      nextCharge: status == .canceled ? nil : Date(milliseconds: subscription.nextChargeMs),
+    try WalletTorii.shown(
+      subscriptionId, planID: subscription.planId, provider: subscription.provider, plan: plan,
+      status: subscription.status.name, nextCharge: subscription.nextChargeMs,
       endsAfterPeriod: subscription.cancelAtPeriodEnd
     )
   }
+}
+
+private func shown(
+  _ id: String, planID: String, provider: String, plan: PlanWire?, status: String,
+  nextCharge: UInt64, endsAfterPeriod: Bool
+) throws -> Subscription {
+  let status = try require(Subscription.Status(rawValue: status))
+  return Subscription(
+    id: id,
+    plan: try plan?.plan(id: planID)
+      ?? SubscriptionPlan(id: planID, provider: provider, price: nil, assetID: nil, period: nil),
+    status: status,
+    nextCharge: status == .canceled ? nil : Date(milliseconds: nextCharge),
+    endsAfterPeriod: endsAfterPeriod
+  )
 }

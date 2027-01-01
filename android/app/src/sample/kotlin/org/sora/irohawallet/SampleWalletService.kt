@@ -345,7 +345,7 @@ class SampleWalletService(
             accepted = 9_481_220, rejected = 18_411,
             blockHeight = BLOCK, finalizedHeight = BLOCK - 1, lastBlockAtMs = clock() - 4_000,
             commitTimeMs = 410, blockTimeMs = 1_020,
-            lanes = listOf(NetworkLane(0, "nexus", "0", isPublic = true)),
+            lanes = listOf(NetworkLane(0, "nexus", 0UL, isPublic = true)),
             supply = null, holders = null,
         )
     }

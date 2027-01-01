@@ -60,15 +60,17 @@ targets:
       - package: WalletKit
         products: [WalletUI, WalletCore, WalletSample]
 
-  VaultTests:
+  AppTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - Tests
+      # The same call as on the Mac, in the web view of a phone.
+      - ../wallet-kit/Tests/WalletUITests/CallTests.swift
     dependencies:
       - target: IrohaWalletSample
       - package: WalletKit
-        product: WalletCore
+        products: [WalletCore, WalletUI]
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -80,6 +82,6 @@ schemes:
     build:
       targets:
         IrohaWalletSample: all
-        VaultTests: [test]
+        AppTests: [test]
     test:
-      targets: [VaultTests]
+      targets: [AppTests]

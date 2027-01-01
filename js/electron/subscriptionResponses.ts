@@ -9,7 +9,7 @@ export interface SubscriptionPlanListItemResponse {
 
 export interface SubscriptionPlanListResponse {
   items: SubscriptionPlanListItemResponse[];
-  total: number;
+  nextCursor: string | null;
 }
 
 export interface SubscriptionListItemResponse {
@@ -21,7 +21,7 @@ export interface SubscriptionListItemResponse {
 
 export interface SubscriptionListResponse {
   items: SubscriptionListItemResponse[];
-  total: number;
+  nextCursor: string | null;
 }
 
 export interface SubscriptionActionResponse {
@@ -55,6 +55,20 @@ const SUBSCRIPTION_STATUS_VALUES = [
   "suspended",
 ] as const;
 const INVOICE_STATUS_VALUES = ["paid", "failed"] as const;
+const SUBSCRIPTION_STATE_FIELDS = [
+  "plan_id",
+  "provider",
+  "subscriber",
+  "status",
+  "current_period_start_ms",
+  "current_period_end_ms",
+  "next_charge_ms",
+  "cancel_at_period_end",
+  "cancel_at_ms",
+  "failure_count",
+  "usage_accumulated",
+  "billing_trigger_id",
+];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -509,24 +523,7 @@ const decodeSubscriptionState = (
   label: string,
 ): Record<string, unknown> => {
   const state = requireRecord(value, label);
-  requireExactKeys(
-    state,
-    [
-      "plan_id",
-      "provider",
-      "subscriber",
-      "status",
-      "current_period_start_ms",
-      "current_period_end_ms",
-      "next_charge_ms",
-      "cancel_at_period_end",
-      "cancel_at_ms",
-      "failure_count",
-      "usage_accumulated",
-      "billing_trigger_id",
-    ],
-    label,
-  );
+  requireExactKeys(state, SUBSCRIPTION_STATE_FIELDS, label);
   return {
     plan_id: requireCanonicalAssetDefinitionId(
       state.plan_id,
@@ -630,59 +627,43 @@ const decodeSubscriptionInvoice = (
   };
 };
 
-const requireExactPagination = (
-  payload: Record<string, unknown>,
-  itemCount: number,
+/** One page of a Torii collection: its rows and where the next page starts. */
+const decodeCollectionPage = <Item>(
+  value: unknown,
   label: string,
-): number => {
-  const total = requireNonNegativeSafeInteger(payload.total, `${label}.total`);
-  if (typeof payload.has_more !== "boolean") {
-    throw new Error(`${label}.has_more must be a boolean.`);
+  decodeItem: (item: unknown, label: string) => Item,
+): { items: Item[]; nextCursor: string | null } => {
+  const payload = requireRecord(value, label);
+  requireExactKeys(payload, ["items", "next_cursor"], label);
+  if (!Array.isArray(payload.items)) {
+    throw new Error(`${label}.items must be an array.`);
   }
-  if (payload.count_mode !== "exact") {
-    throw new Error(`${label}.count_mode must be "exact".`);
-  }
-  if (total < itemCount) {
-    throw new Error(`${label} pagination metadata does not match its items.`);
-  }
-  return total;
+  return {
+    items: payload.items.map((item, index) =>
+      decodeItem(item, `${label}.items[${index}]`),
+    ),
+    nextCursor:
+      payload.next_cursor === null
+        ? null
+        : requireCanonicalText(payload.next_cursor, `${label}.next_cursor`),
+  };
 };
 
-const decodePlanListItem = (
+const decodePlanRow = (
   value: unknown,
-  index: number,
+  label: string,
 ): SubscriptionPlanListItemResponse => {
-  const label = `Subscription plans.items[${index}]`;
-  const item = requireRecord(value, label);
-  requireExactKeys(item, ["plan_id", "plan"], label);
+  const { id, ...plan } = requireRecord(value, label);
   return {
-    plan_id: requireCanonicalAssetDefinitionId(
-      item.plan_id,
-      `${label}.plan_id`,
-    ),
-    plan: decodeSubscriptionPlan(item.plan, `${label}.plan`),
+    plan_id: requireCanonicalAssetDefinitionId(id, `${label}.id`),
+    plan: decodeSubscriptionPlan(plan, label),
   };
 };
 
 export const decodeSubscriptionPlanListResponse = (
   value: unknown,
-): SubscriptionPlanListResponse => {
-  const label = "Subscription plans response";
-  const payload = requireRecord(value, label);
-  requireExactKeys(
-    payload,
-    ["items", "total", "has_more", "count_mode"],
-    label,
-  );
-  if (!Array.isArray(payload.items)) {
-    throw new Error(`${label}.items must be an array.`);
-  }
-  const items = payload.items.map(decodePlanListItem);
-  return {
-    items,
-    total: requireExactPagination(payload, items.length, label),
-  };
-};
+): SubscriptionPlanListResponse =>
+  decodeCollectionPage(value, "Subscription plans response", decodePlanRow);
 
 export const decodeSubscriptionListItemResponse = (
   value: unknown,
@@ -722,30 +703,41 @@ export const decodeSubscriptionListItemResponse = (
   };
 };
 
-export const decodeSubscriptionListResponse = (
+/** A list row carries the state's fields beside the identifier, and its status as plain text. */
+const decodeSubscriptionRow = (
   value: unknown,
-): SubscriptionListResponse => {
-  const label = "Subscriptions response";
-  const payload = requireRecord(value, label);
+  label: string,
+  ownedBy: string | undefined,
+): SubscriptionListItemResponse => {
+  const row = requireRecord(value, label);
   requireExactKeys(
-    payload,
-    ["items", "total", "has_more", "count_mode"],
+    row,
+    ["id", "owned_by", ...SUBSCRIPTION_STATE_FIELDS, "invoice", "plan"],
     label,
   );
-  if (!Array.isArray(payload.items)) {
-    throw new Error(`${label}.items must be an array.`);
+  const { id, owned_by: owner, invoice, plan, status, ...state } = row;
+  requireCanonicalAccountId(owner, `${label}.owned_by`);
+  if (ownedBy !== undefined && owner !== ownedBy) {
+    throw new Error(`${label}.owned_by does not match the requested account.`);
   }
-  const items = payload.items.map((item, index) =>
-    decodeSubscriptionListItemResponse(
-      item,
-      `Subscriptions response.items[${index}]`,
-    ),
+  return decodeSubscriptionListItemResponse(
+    {
+      subscription_id: id,
+      subscription: { ...state, status: { status, value: null } },
+      invoice,
+      plan,
+    },
+    label,
   );
-  return {
-    items,
-    total: requireExactPagination(payload, items.length, label),
-  };
 };
+
+export const decodeSubscriptionListResponse = (
+  value: unknown,
+  ownedBy?: string,
+): SubscriptionListResponse =>
+  decodeCollectionPage(value, "Subscriptions response", (item, label) =>
+    decodeSubscriptionRow(item, label, ownedBy),
+  );
 
 const requireSuccessfulMutationBase = (
   payload: Record<string, unknown>,

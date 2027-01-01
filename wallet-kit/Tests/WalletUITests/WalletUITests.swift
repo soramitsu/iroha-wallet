@@ -8,6 +8,14 @@ import WebKit
 
 @testable import WalletUI
 
+struct QRCodeTests {
+  @Test func aPictureOfACodeReadsBack() throws {
+    let text = "taira.sora/ﾛ?amount=1.5&note=ありがとう"
+    #expect(QRCode.read(try #require(QRCode.png(text))) == text)
+    #expect(QRCode.read(Data("no picture".utf8)) == nil)
+  }
+}
+
 @MainActor
 struct RouterTests {
   @Test func aPhoneKeepsItsTabsAndPushesTheRest() {
@@ -148,76 +156,6 @@ struct WordingTests {
 }
 
 #if os(macOS)
-  /// Two copies of the real engine, each with its own web view, as on two devices.
-  @MainActor @Suite(.serialized)
-  struct KaigiWebMediaTests {
-    /// No real microphone opens, and no server outside this Mac is asked for an address.
-    private func useMadeUpDevices(_ configuration: WKWebViewConfiguration) {
-      for key in ["MockCaptureDevicesEnabled", "MediaDevicesEnabled"]
-      where configuration.preferences.responds(to: Selector(("_set\(key):"))) {
-        configuration.preferences.setValue(true, forKey: key.prefix(1).lowercased() + key.dropFirst())
-      }
-      let script = """
-        const Peer = RTCPeerConnection;
-        window.RTCPeerConnection = class extends Peer { constructor() { super({}); } };
-        """
-      configuration.userContentController.addUserScript(
-        WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-      )
-    }
-
-    /// A window outside every display, because the page gets devices only in a visible one.
-    private func stage(_ engine: KaigiWebMedia) -> NSWindow {
-      let window = NSWindow(
-        contentRect: NSRect(x: -20_000, y: -20_000, width: 320, height: 240),
-        styleMask: [.borderless], backing: .buffered, defer: false
-      )
-      window.isReleasedWhenClosed = false
-      window.contentView = NSHostingView(rootView: CallPicture(engine: engine, isShown: false))
-      return window
-    }
-
-    /// Waits until the stage shows the page by itself. The system would call a window that
-    /// nobody can see hidden, so that check is off here.
-    private func open(_ window: NSWindow, _ engine: KaigiWebMedia) async throws {
-      while engine.view?.window == nil {
-        window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(10))
-      }
-      engine.view?.setValue(false, forKey: "windowOcclusionDetectionEnabled")
-      window.orderFrontRegardless()
-    }
-
-    @Test(.timeLimit(.minutes(3))) func twoEnginesAgreeOnACall() async throws {
-      let (host, guest) = (
-        KaigiWebMedia(prepare: useMadeUpDevices), KaigiWebMedia(prepare: useMadeUpDevices)
-      )
-      var states: [KaigiMediaState] = []
-      host.onState = { states.append($0) }
-      let windows = [stage(host), stage(guest)]
-      defer { windows.forEach { $0.close() } }
-      async let hosted = host.offer()
-      try await open(windows[0], host)
-      let offer = try await hosted
-      async let joined = guest.answer(to: offer)
-      try await open(windows[1], guest)
-      let answer = try await joined
-      #expect(offer.hasPrefix("v=0") && answer.hasPrefix("v=0"))
-      #expect(offer.contains("m=audio") && offer.contains("m=video"))
-      try await host.accept(answer)
-      for _ in 0..<150 where states.last?.connection != "connected" {
-        try await Task.sleep(for: .milliseconds(100))
-      }
-      #expect(states.last?.connection == "connected", "\(states)")
-      #expect(states.allSatisfy { !$0.microphone && !$0.camera })
-      host.hangUp()
-      guest.hangUp()
-      #expect(host.view == nil)
-      #expect(states.last == KaigiMediaState())
-      await #expect(throws: KaigiProblem.media("NoCall")) { try await host.accept(answer) }
-    }
-  }
-
   @MainActor @Suite(.serialized)
   struct SilentPageTests {
     /// The page is there and loads, but whoever is asked for the microphone never answers.

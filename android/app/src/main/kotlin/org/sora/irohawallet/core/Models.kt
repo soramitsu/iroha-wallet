@@ -315,9 +315,11 @@ data class NetworkStats(
     val lanes: List<NetworkLane>,
     val supply: Quantity?,
     val holders: Long?,
+    /** Why the explorer's own figures are missing. */
+    val refusal: WalletError? = null,
 )
 
-data class NetworkLane(val id: Long, val alias: String, val dataspaceId: String, val isPublic: Boolean)
+data class NetworkLane(val id: Long, val alias: String, val dataspaceId: ULong, val isPublic: Boolean)
 
 // SoraCloud
 

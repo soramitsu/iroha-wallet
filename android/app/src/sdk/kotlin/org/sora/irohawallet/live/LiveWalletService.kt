@@ -195,7 +195,7 @@ internal class LiveWalletService(
 
     override suspend fun staking(session: WalletSession): StakingOverview = withContext(work) {
         val node = node(session.server)
-        val lane = lanes(session.server).firstOrNull { it.isPublic } ?: invalid("lifecycle.lanes")
+        val lane = Public.stakingLane(lanes(session.server)) ?: invalid("lifecycle.lanes")
         coroutineScope {
             val path = "/v1/nexus/public-lanes/${lane.id}"
             val validators = async { Public.validators(node.read("$path/validators"), lane.id) }
@@ -204,8 +204,11 @@ internal class LiveWalletService(
                 val query = listOf("account" to session.accountId)
                 Public.rewards(node.read("$path/rewards/pending", query), lane.id, session.accountId)
             }
-            // A new account has no balance to read yet, and can still look at validators.
-            val available = async { unlessNew { holdings(session).firstOrNull { it.assetId == XOR_ASSET_ID && it.isGlobal }?.quantity } }
+            // A new account owns nothing yet, and can still look at validators.
+            val available = async {
+                val owned = unlessNew { holdings(session) }.orEmpty()
+                owned.firstOrNull { it.assetId == XOR_ASSET_ID && it.isGlobal }?.quantity ?: Quantity.ZERO
+            }
             val (positions, unbonding) = stake.await()
             StakingOverview(lane.id, validators.await(), positions, unbonding, rewards.await(), available.await())
         }
@@ -267,14 +270,17 @@ internal class LiveWalletService(
     override suspend fun stats(session: WalletSession): NetworkStats = signed(session) { caller, _ ->
         val node = node(session.server)
         coroutineScope {
-            val metrics = async { unlessRefused { Answer.of(node.read("/v1/explorer/metrics", caller = caller), "metrics") } }
+            var refusal: WalletError? = null
+            val metrics = async {
+                unlessRefused({ refusal = it }) { Answer.of(node.read("/v1/explorer/metrics", caller = caller), "metrics") }
+            }
             val supply = async {
                 unlessRefused {
                     val path = "/v1/explorer/asset-definitions/$XOR_ASSET_ID/snapshot"
                     Answer.of(node.read(path, caller = caller), "supply")
                 }
             }
-            Public.stats(metrics.await(), supply.await(), lanes(session.server))
+            Public.stats(metrics.await(), supply.await(), lanes(session.server)).copy(refusal = refusal)
         }
     }
 
@@ -299,7 +305,9 @@ internal class LiveWalletService(
 
     override suspend fun vpn(session: WalletSession): VpnOverview = signed(session) { caller, client ->
         coroutineScope {
-            val receipts = async { unlessRefused { answered { client.listVpnReceipts(caller.auth) }.items.map(::vpnReceipt) } }
+            val receipts = async {
+                unlessRefused { unlessNew { answered { client.listVpnReceipts(caller.auth) }.items.map(::vpnReceipt) }.orEmpty() }
+            }
             val profile = answered { client.getVpnProfile() }
             VpnOverview(
                 available = profile.available,
@@ -513,10 +521,12 @@ internal class LiveWalletService(
         private const val UNAVAILABLE = 503
 
         /** Null when the ledger keeps this from the account, which must not hide the rest. */
-        private suspend fun <T> unlessRefused(read: suspend () -> T): T? = try {
+        private suspend fun <T> unlessRefused(refused: (WalletError) -> Unit = {}, read: suspend () -> T): T? = try {
             read()
         } catch (cause: WalletException) {
-            if (cause.error is WalletError.Refused || cause.error is WalletError.AccountNotOnLedger) null else throw cause
+            if (cause.error !is WalletError.Refused && cause.error !is WalletError.AccountNotOnLedger) throw cause
+            refused(cause.error)
+            null
         }
 
         private suspend fun <T> unlessNew(read: suspend () -> T?): T? = try {

@@ -63,6 +63,7 @@ class SubscriptionDraftsTest {
         private val isNew = name.startsWith("create")
         var readings = 0
         var asked: JsonObject? = null
+        val questions = ArrayList<String>()
         private var id = recordedId
 
         /** The recording speaks of one subscription and one account; a new one has its own ID. */
@@ -73,10 +74,11 @@ class SubscriptionDraftsTest {
 
         private val node = FakeNode().on(
             "/v1/subscriptions/plans",
-            {
+            { request ->
+                questions += request.uri.query
                 val plan = change("plan ${++readings}", plan(name == "create_usage"))
-                val rows = JsonArray(listOf(json("plan_id" to planId, "plan" to plan)))
-                reply(json("items" to rows, "total" to 1, "has_more" to false, "count_mode" to "exact"))
+                val row = JsonObject((plan as JsonObject).members + ("id" to JsonString(planId)))
+                reply(json("items" to JsonArray(listOf(row)), "next_cursor" to null))
             },
         ).on("/v1/subscriptions", { request -> draft(request.body) })
             .on("/v1/subscriptions/$recordedId", {
@@ -134,6 +136,12 @@ class SubscriptionDraftsTest {
         val id = (created.facts[0] as ReviewFact.CreatedId).id
         assertTrue(id, id.matches(Regex("sub_[a-z0-9_]{1,28}_[0-9a-z]+_07070707\\\$subscriptions\\.universal")))
         assertEquals(ReviewFact.NextCharge(now), created.facts[1])
+    }
+
+    @Test
+    fun `the plan is asked for by its ID alone`() {
+        val scene = Scene("create").apply { run() }
+        assertEquals(List(2) { "filter=id = \"$planId\"" }, scene.questions)
     }
 
     @Test

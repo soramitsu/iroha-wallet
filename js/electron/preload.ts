@@ -47,6 +47,9 @@ import {
   assembleSoracloudHfSharedLeaseJoinRequest,
   buildSoracloudHfSharedLeaseJoinDraft,
   LocalSigningContext,
+  Filter,
+  ListQuery,
+  field as queryField,
   NetworkId,
   ToriiClient,
   buildCreateKaigiInstruction,
@@ -92,10 +95,14 @@ import {
   normalizeExplorerAssetDefinitionSnapshotPayload,
 } from "./networkStats";
 import { buildAssetHoldingIdLiteral } from "../src/utils/assetId";
-import { accountNotOnLedgerError } from "../src/utils/ledgerAccount";
+import {
+  accountNotOnLedgerError,
+  isAccountNotOnLedger,
+} from "../src/utils/ledgerAccount";
 import {
   emptyUntilRegistered,
   isAccountNotRegisteredResponse,
+  namingNewAccount,
 } from "./ledgerAccount";
 import {
   buildSoraCloudHfLeaseStatusQuery,
@@ -125,7 +132,7 @@ import type {
   SubscriptionActionResponseView,
   SubscriptionCreateInput,
   SubscriptionListInput,
-  SubscriptionPageInput,
+  SubscriptionPlanPageInput,
   SubscriptionListResponseView,
   SubscriptionMutationActionView,
   SubscriptionMutationInput,
@@ -1816,26 +1823,6 @@ const normalizeOptionalPositiveInteger = (
   return value as number;
 };
 
-const normalizeOptionalListInteger = (
-  value: unknown,
-  label: string,
-  allowZero: boolean,
-): number | undefined => {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  if (
-    !Number.isSafeInteger(value) ||
-    (value as number) < (allowZero ? 0 : 1) ||
-    Object.is(value, -0)
-  ) {
-    throw new Error(
-      `${label} must be a ${allowZero ? "non-negative" : "positive"} safe integer.`,
-    );
-  }
-  return value as number;
-};
-
 const buildSubscriptionActionDraftBody = (
   action: SubscriptionActionDraftName,
   authority: string,
@@ -1877,26 +1864,41 @@ const buildSubscriptionActionDraftBody = (
   return { authority };
 };
 
-const listSubscriptionPlansFromTorii = async (
-  input: SubscriptionPageInput,
-): Promise<SubscriptionPlanListResponseView> => {
-  const endpoint = buildNexusEndpoint(
-    input.toriiUrl,
-    "/v1/subscriptions/plans",
-    {
-      provider:
-        input.provider === undefined
-          ? undefined
-          : normalizeCanonicalAccountIdLiteral(input.provider, "provider"),
-      limit: normalizeOptionalListInteger(input.limit, "limit", false),
-      offset: normalizeOptionalListInteger(input.offset, "offset", true),
-      count_mode: "exact",
-    },
+/** One page of a public Torii collection, limited to rows with these exact values. */
+const buildCollectionEndpoint = (
+  input: { toriiUrl: string; limit?: number; cursor?: string },
+  path: string,
+  equal: Record<string, string | undefined>,
+) => {
+  const [first, ...rest] = Object.entries(equal).flatMap(([name, value]) =>
+    value === undefined ? [] : [queryField(name).eq(value)],
   );
-  return decodeSubscriptionPlanListResponse(
-    await fetchJson(endpoint, "Subscription plans"),
-  );
+  const query = ListQuery.from({
+    limit: normalizeOptionalPositiveInteger(input.limit, "limit"),
+    cursor: input.cursor,
+    ...(first === undefined ? {} : { filter: Filter.and(first, ...rest) }),
+  });
+  return `${normalizeBaseUrl(input.toriiUrl)}${path}?${new URLSearchParams(query.toQueryPairs())}`;
 };
+
+const listSubscriptionPlansFromTorii = async (
+  input: SubscriptionPlanPageInput,
+): Promise<SubscriptionPlanListResponseView> =>
+  decodeSubscriptionPlanListResponse(
+    await fetchJson(
+      buildCollectionEndpoint(input, "/v1/subscriptions/plans", {
+        id:
+          input.planId === undefined
+            ? undefined
+            : normalizeCanonicalAssetDefinitionId(input.planId),
+        provider:
+          input.provider === undefined
+            ? undefined
+            : normalizeCanonicalAccountIdLiteral(input.provider, "provider"),
+      }),
+      "Subscription plans",
+    ),
+  );
 
 const normalizeSubscriptionStatusFilter = (
   value: unknown,
@@ -1917,22 +1919,21 @@ const normalizeSubscriptionStatusFilter = (
 const listSubscriptionsFromTorii = async (
   input: SubscriptionListInput,
 ): Promise<SubscriptionListResponseView> => {
-  const endpoint = buildNexusEndpoint(input.toriiUrl, "/v1/subscriptions", {
-    owned_by:
-      input.ownedBy === undefined
-        ? undefined
-        : normalizeCanonicalAccountIdLiteral(input.ownedBy, "ownedBy"),
+  const ownedBy =
+    input.ownedBy === undefined
+      ? undefined
+      : normalizeCanonicalAccountIdLiteral(input.ownedBy, "ownedBy");
+  const endpoint = buildCollectionEndpoint(input, "/v1/subscriptions", {
+    owned_by: ownedBy,
     provider:
       input.provider === undefined
         ? undefined
         : normalizeCanonicalAccountIdLiteral(input.provider, "provider"),
     status: normalizeSubscriptionStatusFilter(input.status),
-    limit: normalizeOptionalListInteger(input.limit, "limit", false),
-    offset: normalizeOptionalListInteger(input.offset, "offset", true),
-    count_mode: "exact",
   });
   return decodeSubscriptionListResponse(
     await fetchJson(endpoint, "Subscriptions"),
+    ownedBy,
   );
 };
 
@@ -1955,8 +1956,6 @@ const getSubscriptionFromTorii: IrohaBridge["getSubscription"] = async (
   return item;
 };
 
-const SUBSCRIPTION_PLAN_LOOKUP_PAGE_SIZE = 100;
-const SUBSCRIPTION_PLAN_LOOKUP_MAX_ITEMS = 10_000;
 const SUBSCRIPTION_STATE_CONFIRM_INTERVAL_MS = 500;
 const SUBSCRIPTION_STATE_CONFIRM_TIMEOUT_MS = 20_000;
 const SUBSCRIPTION_RESOLVED_TIME_CLOCK_SKEW_MS = 30_000;
@@ -1965,35 +1964,16 @@ const getSubscriptionPlanFromTorii = async (
   toriiUrl: string,
   planId: string,
 ): Promise<Record<string, unknown>> => {
-  let offset = 0;
-  while (offset <= SUBSCRIPTION_PLAN_LOOKUP_MAX_ITEMS) {
-    const page = await listSubscriptionPlansFromTorii({
-      toriiUrl,
-      limit: SUBSCRIPTION_PLAN_LOOKUP_PAGE_SIZE,
-      offset,
-    });
-    const match = page.items.find((item) => item.plan_id === planId);
-    if (match) {
-      return match.plan;
-    }
-    if (offset + page.items.length >= page.total) {
-      break;
-    }
-    if (page.items.length === 0) {
-      throw new Error(
-        "Subscription plan pagination stopped before the selected plan could be verified.",
-      );
-    }
-    offset += page.items.length;
-  }
-  if (offset > SUBSCRIPTION_PLAN_LOOKUP_MAX_ITEMS) {
+  const { items } = await listSubscriptionPlansFromTorii({ toriiUrl, planId });
+  if (items.length === 0) {
     throw new Error(
-      "Subscription plan lookup exceeded the first-release verification bound.",
+      `Subscription plan ${planId} is not present in the live plan registry.`,
     );
   }
-  throw new Error(
-    `Subscription plan ${planId} is not present in the live plan registry.`,
-  );
+  if (items.length !== 1 || items[0].plan_id !== planId) {
+    throw new Error("Torii answered with another subscription plan.");
+  }
+  return items[0].plan;
 };
 
 const postExactSubscriptionDraft = async (input: {
@@ -3935,11 +3915,12 @@ const api: IrohaBridge = {
   async getExplorerMetrics(input) {
     const { networkId, networkPrefix, canonicalAuth } =
       await resolveAuthenticatedAccountRead(input);
-    return createCanonicalAuthenticatedClient(
+    const client = createCanonicalAuthenticatedClient(
       input.toriiUrl,
       { networkId, networkPrefix },
       canonicalAuth,
-    ).getExplorerMetrics();
+    );
+    return await namingNewAccount(() => client.getExplorerMetrics());
   },
   async getNetworkStats(input) {
     const { accountId, networkId, networkPrefix, canonicalAuth } =
@@ -3968,7 +3949,9 @@ const api: IrohaBridge = {
     const [explorerResult, lifecycleResult, supplyResult, econometricsResult] =
       await Promise.allSettled([
         withNetworkStatsTimeout("Explorer metrics", (signal) =>
-          authenticatedClient.getExplorerMetrics({ signal }),
+          namingNewAccount(() =>
+            authenticatedClient.getExplorerMetrics({ signal }),
+          ),
         ),
         withNetworkStatsTimeout("Nexus lifecycle telemetry", (signal) =>
           fetchNexusLifecycle(toriiUrl, signal),
@@ -4027,6 +4010,9 @@ const api: IrohaBridge = {
       governance: extractGovernanceStats(nexusLifecycle),
       warnings,
       partial: warnings.length > 0,
+      accountNotOnLedger:
+        explorerResult.status === "rejected" &&
+        isAccountNotOnLedger(explorerResult.reason),
     };
   },
   async getExplorerAccountQr({ toriiUrl, accountId }) {

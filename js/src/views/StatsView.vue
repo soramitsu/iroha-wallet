@@ -25,7 +25,19 @@
       </div>
     </section>
 
+    <NewAccountCard
+      v-if="stats?.accountNotOnLedger"
+      data-testid="stats-new-account"
+      :detail="
+        t(
+          'Share this address with the sender. Make sure they use the same network.',
+        )
+      "
+      :checking="loading"
+      @check="refresh"
+    />
     <InlineAlert
+      v-else
       data-testid="stats-readiness-alert"
       :tone="readinessTone"
       :title="readinessTitle"
@@ -178,6 +190,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import NewAccountCard from "@/components/civic/NewAccountCard.vue";
 import ChartCursor from "@/components/stats/ChartCursor.vue";
 import FlowExplorer from "@/components/stats/FlowExplorer.vue";
 import { useAppI18n } from "@/composables/useAppI18n";
@@ -323,9 +336,21 @@ const readinessTitle = computed(() =>
   loadError.value ? t("Unable to load network stats.") : telemetryLabel.value,
 );
 
+const missingParts = computed(() => {
+  if (!stats.value?.warnings.length) return "";
+  const { explorer, supply, econometrics, governance } = stats.value;
+  const parts = [
+    explorer ? null : t("Explorer Metrics"),
+    supply ? null : t("XOR supply"),
+    econometrics ? null : t("Velocity and issuance"),
+    governance.laneCount === null ? t("Lanes") : null,
+  ].filter((part) => part !== null);
+  return `${t("Unavailable")}: ${parts.join(" · ")}`;
+});
+
 const readinessMessage = computed(() => {
   if (loadError.value) return loadError.value;
-  if (stats.value?.warnings.length) return stats.value.warnings.join(" ");
+  if (missingParts.value) return missingParts.value;
   if (stats.value) {
     return t(
       "The active network is publishing live explorer, supply, and consensus data for the XOR lane.",

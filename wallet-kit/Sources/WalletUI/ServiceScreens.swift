@@ -9,22 +9,28 @@ struct StatsScreen: View {
   var body: some View {
     Screen(.stats, refresh: load) {
       ResourceContent(network, retry: load) { value in
-        NetworkFigures(network: value)
-        Columns {
-          Panel(t("Activity totals")) {
-            FactList([
-              Fact(t("Accepted tx"), Wording.number(value.counts.accepted)),
-              Fact(t("Rejected tx"), Wording.number(value.counts.rejected)),
-              Fact(t("Accounts"), Wording.number(value.counts.accounts)),
-              Fact(t("Domains"), Wording.number(value.counts.domains)),
-            ])
+        ExplorerFigures(network: value, retry: load) { counts in
+          Columns {
+            Panel(t("Activity totals")) {
+              FactList([
+                Fact(t("Accepted tx"), Wording.number(counts.accepted)),
+                Fact(t("Rejected tx"), Wording.number(counts.rejected)),
+                Fact(t("Accounts"), Wording.number(counts.accounts)),
+                Fact(t("Domains"), Wording.number(counts.domains)),
+              ])
+            }
+          } trailing: {
+            Panel(verbatim: "XOR") {
+              FactList([
+                Fact(t("Observed supply"), value.xorSupply.map(Wording.amount) ?? t("Unavailable")),
+                Fact(t("Holders"), value.xorHolders.map(Wording.number) ?? t("Unavailable")),
+              ])
+            }
           }
-        } trailing: {
-          Panel(verbatim: "XOR") {
-            FactList([
-              Fact(t("Observed supply"), value.xorSupply.map(Wording.amount) ?? t("Unavailable")),
-              Fact(t("Holders"), value.xorHolders.map(Wording.number) ?? t("Unavailable")),
-            ])
+        }
+        if !value.lanes.isEmpty {
+          Panel(t("Lanes")) {
+            FactList(value.lanes.map { Fact($0.name, $0.isPublic ? t("Public") : t("Restricted")) })
           }
         }
       }
@@ -44,16 +50,23 @@ extension Panel {
   }
 }
 
-private struct NetworkFigures: View {
+/// The explorer's own figures, or why this account does not see them.
+private struct ExplorerFigures<More: View>: View {
   let network: NetworkOverview
+  let retry: () async -> Void
+  @ViewBuilder let more: (NetworkOverview.Counts) -> More
 
   var body: some View {
-    FigureGrid([
-      Fact(t("Block height"), Wording.number(network.height)),
-      Fact(t("Finalized height"), network.finalizedHeight.map(Wording.number) ?? "—"),
-      Fact(t("Avg Block Time"), network.blockTime.map { String(format: "%.1f s", $0) } ?? "—"),
-      Fact(t("Peers"), Wording.number(network.counts.peers)),
-    ])
+    if let refusal = network.refusal { ReadProblem(refusal, retry: retry) }
+    if let counts = network.counts {
+      FigureGrid([
+        Fact(t("Block height"), network.height.map(Wording.number) ?? "—"),
+        Fact(t("Finalized height"), network.finalizedHeight.map(Wording.number) ?? "—"),
+        Fact(t("Avg Block Time"), network.blockTime.map { String(format: "%.1f s", $0) } ?? "—"),
+        Fact(t("Peers"), Wording.number(counts.peers)),
+      ])
+      more(counts)
+    }
   }
 }
 
@@ -65,9 +78,17 @@ struct ExploreScreen: View {
 
   var body: some View {
     Screen(.explore, refresh: load) {
+      identity
       ResourceContent(network, retry: load) { value in
-        NetworkFigures(network: value)
-        FactPanel(value: value)
+        ExplorerFigures(network: value, retry: load) { counts in
+          Panel(t("Network & asset insights")) {
+            FactList([
+              Fact(t("Accounts"), Wording.number(counts.accounts)),
+              Fact(t("Assets"), Wording.number(counts.assets)),
+              Fact(t("Domains"), Wording.number(counts.domains)),
+            ])
+          }
+        }
       }
       if let context = model.context {
         Panel(t("Explorer account QR")) {
@@ -89,16 +110,27 @@ struct ExploreScreen: View {
     .task(id: model.context) { await load() }
   }
 
-  private struct FactPanel: View {
-    let value: NetworkOverview
-    var body: some View {
-      Panel(t("Network & asset insights")) {
-        FactList([
-          Fact(t("Accounts"), Wording.number(value.counts.accounts)),
-          Fact(t("Assets"), Wording.number(value.counts.assets)),
-          Fact(t("Domains"), Wording.number(value.counts.domains)),
-        ])
+  /// Which network this is, by the identity that its first block gives it.
+  private var identity: some View {
+    let status = Wording.network(model.report)
+    let network = model.connection.network
+    return Panel(t("Network")) {
+      HStack {
+        Text(network.name).type(WalletType.strong, WalletColor.textStrong)
+        Spacer(minLength: 8)
+        Pill(status.text, tone: status.tone)
       }
+      FactList([
+        Fact(t("Network prefix"), String(network.prefix)),
+        Fact(t("Server address"), model.connection.server.absoluteString, isCode: true),
+        Fact(t("Network ID"), model.report?.observed?.networkID ?? t("Not checked"), isCode: true),
+        Fact(t("Last checked"), model.report.map { Wording.date($0.checkedAt) } ?? t("Not checked")),
+      ])
+      Button { Task { await model.checkNetwork() } } label: {
+        ButtonLabel(t("Check again"), isBusy: model.isCheckingNetwork)
+      }
+      .buttonStyle(SecondaryButtonStyle())
+      .disabled(model.isCheckingNetwork)
     }
   }
 
@@ -255,7 +287,7 @@ struct VPNScreen: View {
             Pill(value.isAvailable ? t("Available") : t("Unavailable"), tone: value.isAvailable ? .success : .neutral)
             Notice(t("Sora VPN connects only from the Linux wallet for now. Here you can check it and see your receipts."))
             FactList([
-              Fact(t("Relay endpoint"), value.relay),
+              Fact(t("Relay endpoint"), value.relay.isEmpty ? "—" : value.relay),
               Fact(t("Exit class"), Wording.list(value.exitClasses.map(exitClass))),
               Fact(t("Session duration"), Wording.period(value.lease)),
               Fact(
@@ -266,10 +298,10 @@ struct VPNScreen: View {
           }
         } trailing: {
           Panel(t("Recent VPN receipts")) {
-            if value.receipts.isEmpty {
-              Text(t("No VPN receipts yet.")).type(WalletType.body.with(size: 14), WalletColor.textMuted)
+            if let missing = noReceipts(value.receipts) {
+              Text(missing).type(WalletType.body.with(size: 14), WalletColor.textMuted)
             }
-            ForEach(value.receipts) { receipt in
+            ForEach(value.receipts ?? []) { receipt in
               FactList([
                 Fact(t("Connected at"), Wording.date(receipt.connectedAt)),
                 Fact(t("Duration"), Wording.period(receipt.duration)),
@@ -282,6 +314,11 @@ struct VPNScreen: View {
       }
     }
     .task(id: model.context) { await load() }
+  }
+
+  private func noReceipts(_ receipts: [VPNOverview.Receipt]?) -> String? {
+    guard let receipts else { return t("Your receipts could not be read.") }
+    return receipts.isEmpty ? t("No VPN receipts yet.") : nil
   }
 
   private func exitClass(_ name: String) -> String {

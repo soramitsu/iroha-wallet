@@ -100,18 +100,18 @@ describe("subscription store context ownership", () => {
   it("does not let a slow endpoint/account response overwrite the latest context", async () => {
     const subscriptionsA = deferred<{
       items: SubscriptionListItemView[];
-      total: number;
+      nextCursor: string | null;
     }>();
     const plansA = deferred<{
       items: Array<{ plan_id: string; plan: Record<string, unknown> }>;
-      total: number;
+      nextCursor: string | null;
     }>();
     vi.mocked(listSubscriptions).mockImplementation(({ ownedBy }) =>
       ownedBy === "alice@wonderland"
         ? subscriptionsA.promise
         : Promise.resolve({
             items: [record("subscription-b")],
-            total: 1,
+            nextCursor: null,
           }),
     );
     vi.mocked(listSubscriptionPlans).mockImplementation(({ toriiUrl }) =>
@@ -119,7 +119,7 @@ describe("subscription store context ownership", () => {
         ? plansA.promise
         : Promise.resolve({
             items: [{ plan_id: "plan-b", plan: {} }],
-            total: 1,
+            nextCursor: null,
           }),
     );
 
@@ -153,7 +153,7 @@ describe("subscription store context ownership", () => {
     subscriptionsA.reject(new Error("stale A failure"));
     plansA.resolve({
       items: [{ plan_id: "plan-a", plan: {} }],
-      total: 1,
+      nextCursor: null,
     });
     await refreshA;
 
@@ -170,11 +170,11 @@ describe("subscription store context ownership", () => {
     const staleRecord = record("shared-subscription");
     const currentRecord = record("shared-subscription");
     vi.mocked(listSubscriptions)
-      .mockResolvedValueOnce({ items: [staleRecord], total: 1 })
-      .mockResolvedValueOnce({ items: [currentRecord], total: 1 });
+      .mockResolvedValueOnce({ items: [staleRecord], nextCursor: null })
+      .mockResolvedValueOnce({ items: [currentRecord], nextCursor: null });
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [{ plan_id: "plan", plan: {} }],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(pauseSubscription).mockResolvedValue({
       ok: true,
@@ -201,8 +201,6 @@ describe("subscription store context ownership", () => {
 
     expect(store.records).toEqual([]);
     expect(store.plans).toEqual([]);
-    expect(store.total).toBe(0);
-    expect(store.planTotal).toBe(0);
     expect(store.lastUpdatedAtMs).toBeNull();
 
     await store.refresh(
@@ -231,11 +229,11 @@ describe("subscription store context ownership", () => {
   it("clears records when observed endpoint identity changes at the same URL", async () => {
     vi.mocked(listSubscriptions).mockResolvedValue({
       items: [record("identity-bound-subscription")],
-      total: 1,
+      nextCursor: null,
     });
     vi.mocked(listSubscriptionPlans).mockResolvedValue({
       items: [{ plan_id: "identity-bound-plan", plan: {} }],
-      total: 1,
+      nextCursor: null,
     });
 
     const matchedContext = subscriptionContext({
@@ -258,8 +256,6 @@ describe("subscription store context ownership", () => {
 
     expect(store.records).toEqual([]);
     expect(store.plans).toEqual([]);
-    expect(store.total).toBe(0);
-    expect(store.planTotal).toBe(0);
     expect(store.ownsRecord(staleRecord, matchedContext)).toBe(false);
   });
 
@@ -271,17 +267,17 @@ describe("subscription store context ownership", () => {
       plan_id: `plan-${index.toString().padStart(3, "0")}`,
       plan: {},
     }));
-    vi.mocked(listSubscriptions).mockImplementation(({ offset = 0 }) =>
-      Promise.resolve({
-        items: records.slice(offset, offset + 100),
-        total: records.length,
-      }),
+    const page = <Item>(items: Item[], cursor?: string) =>
+      Promise.resolve(
+        cursor === undefined
+          ? { items: items.slice(0, 100), nextCursor: "page-2" }
+          : { items: items.slice(100), nextCursor: null },
+      );
+    vi.mocked(listSubscriptions).mockImplementation(({ cursor }) =>
+      page(records, cursor),
     );
-    vi.mocked(listSubscriptionPlans).mockImplementation(({ offset = 0 }) =>
-      Promise.resolve({
-        items: plans.slice(offset, offset + 100),
-        total: plans.length,
-      }),
+    vi.mocked(listSubscriptionPlans).mockImplementation(({ cursor }) =>
+      page(plans, cursor),
     );
 
     const store = useSubscriptionStore();
@@ -294,47 +290,61 @@ describe("subscription store context ownership", () => {
 
     expect(store.records).toHaveLength(101);
     expect(store.plans).toHaveLength(101);
-    expect(store.total).toBe(101);
-    expect(store.planTotal).toBe(101);
-    expect(listSubscriptions).toHaveBeenNthCalledWith(1, {
-      toriiUrl: "https://taira.example",
-      ownedBy: "alice@wonderland",
-      limit: 100,
-      offset: 0,
+    expect(vi.mocked(listSubscriptions).mock.calls).toEqual([
+      [
+        {
+          toriiUrl: "https://taira.example",
+          ownedBy: "alice@wonderland",
+          limit: 100,
+        },
+      ],
+      [
+        {
+          toriiUrl: "https://taira.example",
+          ownedBy: "alice@wonderland",
+          limit: 100,
+          cursor: "page-2",
+        },
+      ],
+    ]);
+    expect(vi.mocked(listSubscriptionPlans).mock.calls).toEqual([
+      [{ toriiUrl: "https://taira.example", limit: 100 }],
+      [{ toriiUrl: "https://taira.example", limit: 100, cursor: "page-2" }],
+    ]);
+  });
+
+  it("follows a short or empty page to the last one", async () => {
+    vi.mocked(listSubscriptions)
+      .mockResolvedValueOnce({ items: [], nextCursor: "page-2" })
+      .mockResolvedValueOnce({ items: [record("one")], nextCursor: null });
+    vi.mocked(listSubscriptionPlans).mockResolvedValue({
+      items: [],
+      nextCursor: null,
     });
-    expect(listSubscriptions).toHaveBeenNthCalledWith(2, {
-      toriiUrl: "https://taira.example",
-      ownedBy: "alice@wonderland",
-      limit: 100,
-      offset: 100,
-    });
-    expect(listSubscriptionPlans).toHaveBeenNthCalledWith(1, {
-      toriiUrl: "https://taira.example",
-      limit: 100,
-      offset: 0,
-    });
-    expect(listSubscriptionPlans).toHaveBeenNthCalledWith(2, {
-      toriiUrl: "https://taira.example",
-      limit: 100,
-      offset: 100,
-    });
+
+    const store = useSubscriptionStore();
+    await store.refresh(tairaContext);
+
+    expect(store.recordsError).toBe("");
+    expect(store.records).toHaveLength(1);
   });
 
   it.each([
-    ["returned a duplicate id", ["one"], 2],
-    ["returned an invalid total", ["two"], 3],
-    ["ended before its declared total", [], 2],
-    ["exceeded its declared total", ["two", "three"], 2],
+    ["returned a duplicate id", ["one"], "page-3"],
+    ["returned a repeated cursor", ["two"], "page-2"],
   ] as const)(
     "discards partial results when pagination %s",
-    async (reason, ids, total) => {
+    async (reason, ids, nextCursor) => {
       const plan = (plan_id: string) => ({ plan_id, plan: {} });
       vi.mocked(listSubscriptions)
-        .mockResolvedValueOnce({ items: [record("one")], total: 2 })
-        .mockResolvedValueOnce({ items: ids.map((id) => record(id)), total });
+        .mockResolvedValueOnce({ items: [record("one")], nextCursor: "page-2" })
+        .mockResolvedValueOnce({
+          items: ids.map((id) => record(id)),
+          nextCursor,
+        });
       vi.mocked(listSubscriptionPlans)
-        .mockResolvedValueOnce({ items: [plan("one")], total: 2 })
-        .mockResolvedValueOnce({ items: ids.map(plan), total });
+        .mockResolvedValueOnce({ items: [plan("one")], nextCursor: "page-2" })
+        .mockResolvedValueOnce({ items: ids.map(plan), nextCursor });
 
       const store = useSubscriptionStore();
       await store.refresh(tairaContext);
@@ -351,12 +361,12 @@ describe("subscription store context ownership", () => {
       .mockRejectedValueOnce(new Error("owned records unavailable"))
       .mockResolvedValueOnce({
         items: [record("subscription-live")],
-        total: 1,
+        nextCursor: null,
       });
     vi.mocked(listSubscriptionPlans)
       .mockResolvedValueOnce({
         items: [{ plan_id: "plan-live", plan: {} }],
-        total: 1,
+        nextCursor: null,
       })
       .mockRejectedValueOnce(new Error("plan catalog unavailable"));
 

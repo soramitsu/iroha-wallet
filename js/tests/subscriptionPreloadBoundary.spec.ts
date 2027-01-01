@@ -18,11 +18,12 @@ const sourceBetween = (start: string, end: string): string => {
 describe("subscription preload boundary", () => {
   it("decodes exact raw current list and detail responses", () => {
     const reads = sourceBetween(
-      "const listSubscriptionPlansFromTorii",
-      "const SUBSCRIPTION_PLAN_LOOKUP_PAGE_SIZE",
+      "const buildCollectionEndpoint",
+      "const postExactSubscriptionDraft",
     );
 
-    expect(reads).toContain('count_mode: "exact"');
+    expect(reads).toContain("ListQuery.from({");
+    expect(reads).not.toMatch(/count_mode|offset/u);
     expect(reads).toContain("decodeSubscriptionPlanListResponse(");
     expect(reads).toContain("decodeSubscriptionListResponse(");
     expect(reads).toContain("decodeSubscriptionListItemResponse(");

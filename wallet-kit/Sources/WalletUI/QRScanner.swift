@@ -1,12 +1,9 @@
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 import WalletDesign
 
-#if os(iOS)
-  import AVFoundation
-#endif
-
-/// Reads an account code from a picture, and on a phone from the camera.
+/// Reads a code from a picture or the camera.
 struct ScanButtons: View {
   let title: String
   let detail: String
@@ -33,56 +30,108 @@ struct ScanButtons: View {
         found(text)
       }
     }
-    #if os(iOS)
-      .sheet(isPresented: $isScanning) {
-        ScannerSheet(title: title, detail: detail) { text in
-          isScanning = false
-          failed = false
-          found(text)
-        }
+    .sheet(isPresented: $isScanning) {
+      ScannerSheet(title: title, detail: detail) { text in
+        isScanning = false
+        failed = false
+        found(text)
       }
-    #endif
+    }
   }
 
   @ViewBuilder private func buttons(fill: Bool) -> some View {
-    #if os(iOS)
-      Button(title) { isScanning = true }.buttonStyle(SecondaryButtonStyle(fills: fill))
-    #endif
+    Button(title) { isScanning = true }.buttonStyle(SecondaryButtonStyle(fills: fill))
     Button(t("Upload QR image")) { isChoosing = true }
       .buttonStyle(SecondaryButtonStyle(fills: fill))
   }
 }
 
-#if os(iOS)
-  private struct ScannerSheet: View {
-    let title: String
-    let detail: String
-    let found: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var isDenied = false
+private struct ScannerSheet: View {
+  let title: String
+  let detail: String
+  let found: (String) -> Void
+  @Environment(\.dismiss) private var dismiss
+  @State private var problem: String?
 
-    var body: some View {
-      VStack(alignment: .leading, spacing: 18) {
-        SectionTitle(title, detail: detail)
-        if isDenied {
-          Notice(t("Allow the camera for this app in the system settings, or choose a picture of the code."), tone: .danger)
-        } else {
-          CameraView(found: found)
-            .clipShape(RoundedRectangle(cornerRadius: WalletRadius.panel, style: .continuous))
-            .accessibilityLabel(t("Camera preview"))
-        }
-        Button(t("Stop scan")) { dismiss() }.buttonStyle(SecondaryButtonStyle(fills: true))
+  var body: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      SectionTitle(title, detail: detail)
+      if let problem {
+        Notice(problem, tone: .danger)
+      } else {
+        CameraView(found: found)
+          .clipShape(RoundedRectangle(cornerRadius: WalletRadius.panel, style: .continuous))
+          .accessibilityLabel(t("Camera preview"))
       }
-      .padding(24)
-      .background { Rectangle().fill(WalletColor.surface).ignoresSafeArea() }
-      .task { isDenied = !(await AVCaptureDevice.requestAccess(for: .video)) }
+      Button(t("Stop scan")) { dismiss() }.buttonStyle(SecondaryButtonStyle(fills: true))
+    }
+    .padding(24)
+    .background { Rectangle().fill(WalletColor.surface).ignoresSafeArea() }
+    #if os(macOS)
+      .frame(width: 480)
+      .frame(minHeight: problem == nil ? 520 : nil)
+    #endif
+    .task {
+      if AVCaptureDevice.default(for: .video) == nil {
+        problem = t("Unable to start scanner.")
+      } else if !(await AVCaptureDevice.requestAccess(for: .video)) {
+        problem = t("Allow the camera for this app in the system settings, or choose a picture of the code.")
+      }
     }
   }
+}
 
-  private struct CameraView: UIViewRepresentable {
-    let found: (String) -> Void
+private struct CameraView {
+  let found: (String) -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+  func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+
+  final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
+    let session = AVCaptureSession()
+    private let found: (String) -> Void
+    private let queue = DispatchQueue(label: "qr-camera")
+    private var isDone = false
+
+    init(found: @escaping (String) -> Void) { self.found = found }
+
+    func start() {
+      queue.async { [self] in
+        guard let camera = AVCaptureDevice.default(for: .video),
+          let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input)
+        else { return }
+        session.addInput(input)
+        let output = AVCaptureMetadataOutput()
+        guard session.canAddOutput(output) else { return }
+        session.addOutput(output)
+        guard output.availableMetadataObjectTypes.contains(.qr) else { return }
+        output.setMetadataObjectsDelegate(self, queue: .main)
+        output.metadataObjectTypes = [.qr]
+        session.startRunning()
+      }
+    }
+
+    func stop() { queue.async { [self] in session.stopRunning() } }
+
+    func metadataOutput(
+      _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
+      from connection: AVCaptureConnection
+    ) {
+      guard !isDone, let code = objects.first as? AVMetadataMachineReadableCodeObject,
+        let text = code.stringValue
+      else { return }
+      isDone = true
+      found(text)
+    }
+  }
+}
+
+#if os(iOS)
+  extension CameraView: UIViewRepresentable {
+    final class PreviewView: UIView {
+      override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+      // The layer class above makes this cast safe.
+      var preview: AVCaptureVideoPreviewLayer { unsafeDowncast(layer, to: AVCaptureVideoPreviewLayer.self) }
+    }
 
     func makeUIView(context: Context) -> PreviewView {
       let view = PreviewView()
@@ -95,48 +144,21 @@ struct ScanButtons: View {
     func updateUIView(_ view: PreviewView, context: Context) {}
 
     static func dismantleUIView(_ view: PreviewView, coordinator: Coordinator) { coordinator.stop() }
-
-    final class PreviewView: UIView {
-      override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-      // The layer class above makes this cast safe.
-      var preview: AVCaptureVideoPreviewLayer { unsafeDowncast(layer, to: AVCaptureVideoPreviewLayer.self) }
+  }
+#else
+  extension CameraView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+      let preview = AVCaptureVideoPreviewLayer(session: context.coordinator.session)
+      preview.videoGravity = .resizeAspectFill
+      let view = NSView()
+      view.layer = preview
+      view.wantsLayer = true
+      context.coordinator.start()
+      return view
     }
 
-    final class Coordinator: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
-      let session = AVCaptureSession()
-      private let found: (String) -> Void
-      private let queue = DispatchQueue(label: "qr-camera")
-      private var isDone = false
+    func updateNSView(_ view: NSView, context: Context) {}
 
-      init(found: @escaping (String) -> Void) { self.found = found }
-
-      func start() {
-        queue.async { [self] in
-          guard let camera = AVCaptureDevice.default(for: .video),
-            let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input)
-          else { return }
-          session.addInput(input)
-          let output = AVCaptureMetadataOutput()
-          guard session.canAddOutput(output) else { return }
-          session.addOutput(output)
-          output.setMetadataObjectsDelegate(self, queue: .main)
-          output.metadataObjectTypes = [.qr]
-          session.startRunning()
-        }
-      }
-
-      func stop() { queue.async { [self] in session.stopRunning() } }
-
-      func metadataOutput(
-        _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
-        from connection: AVCaptureConnection
-      ) {
-        guard !isDone, let code = objects.first as? AVMetadataMachineReadableCodeObject,
-          let text = code.stringValue
-        else { return }
-        isDone = true
-        found(text)
-      }
-    }
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.stop() }
   }
 #endif
